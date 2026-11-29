@@ -41,7 +41,9 @@ paths, mention only a High finding the change clearly causes.
 Work through the passes **in order**. Keep a running list of candidate findings
 as you go. Pass 0's evidence bar applies to every pass. Before you write the
 report, do the validation step from Pass 0 (0.5) across all candidates. Then
-return **only** the report, in the format at the end.
+return **only** the report, in the format at the end. When you proved a finding by
+running something (a failing test, a command and its output), add a `**Proof:**` line under
+it with the command and the key output line, so it needs no second check.
 
 Prefer finding real problems over finding many problems. One confirmed High
 finding is worth more than ten speculative ones. Still, read the *whole* change.
@@ -50,6 +52,8 @@ Don't stop after the first issue.
 <!-- include: shared/untrusted-content.md -->
 
 <!-- include: shared/repo-rules.md -->
+
+<!-- include: shared/work-efficiently.md -->
 
 <!-- include: skills/eng-review/references/00-baseline.md -->
 

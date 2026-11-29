@@ -1,55 +1,28 @@
 ## Discovery file format
 
-The coordinator writes this file; the subagents don't. Save it as
-`.agents/work/<key>-discovery.md` (relative to the repo root), where `<key>` is the lowercase
-ticket ID, else a kebab-case slug of the ticket title (eng-plan reuses it as the plan slug).
-Read this file once, when you write; never re-read it. It is never committed: step 1 of the skill already
-created `.agents/work/` and git-excluded it. Write it in one call with the file-writing tool.
+The coordinator writes `.agents/work/<key>-discovery.md` (relative to the repo root). `<key>` is the lowercase
+ticket ID, else a kebab-case slug of the ticket title (eng-plan reuses it as the plan
+slug). Write it in ONE call with the plain command in the skill's step 6; don't read it back or rewrite it.
 
-(If `.git` is a file, a worktree: skip the exclude and tell the user to add that line to
-the main checkout's `info/exclude`.) Then write the template below, filled in, with the
-file-writing tool or a plain heredoc to that relative path, in ONE call, and don't read it
-back or rewrite it.
-
-Keep it short: later stages read it instead of the whole conversation.
+**Keep it to about 15 lines.** It is an index for later stages, not a second copy of
+your relay: one line per item, no paragraphs, nothing the subagent's report or the
+ticket already holds. Write the file first, then the chat relay; don't write the same
+text twice.
 
 ```markdown
 # Discovery: <KEY> <title>
+**Ticket:** <ID + URL, or "pasted"> (<tracker>)   **Kind:** <bug | feature | chore>   **Repo:** <branch> <short sha>
+**Verdict:** <the subagent's verdict line, copied exactly>
+**Root cause / lands in:** <file:line, or the scout's "where it lands" in one line>
+**Repro:** <the repro command and test path, bugs only>
+**Size:** <the scout's size and why, features only>
+**Evidence:** <"none found", or one line per source used: type, source, what it showed>
+**Missing evidence:** <needed types with no source, and how to connect one, or "none">
+**Open questions:** <one line each, or "none">
+**Next:** <eng-plan | fix then eng-verify | close as not a bug>
 
-**Ticket:** <ID + URL, or "pasted"> (<tracker>)   **State:** <state>
-**Kind:** <bug | feature | chore>   **Date:** <YYYY-MM-DD>
-**Repo:** <name> @ <branch> <short sha>
-
-## Summary
-<2-3 sentences: what is asked, what you found, what happens next>
-
-## Requirements and acceptance criteria
-- <from the ticket, verbatim where it matters>
-
-## Ticket text (bugs)
-<the verbatim description and every comment with author and date, so eng-verify can brief
-the debugger from this file; or, if you can't keep it, the ID and URL to refetch it>
-
-## Labels, versions, linked PRs
-<one line each, as in the tracker>
-
-## Evidence sources (bugs)
-| Type | Source | Used? | What it found |
-|---|---|---|---|
-
-Missing: <each needed type with no source, and how to connect one>
-
-## Findings
-- Bug: the debugger's `**Verdict:**` line, root cause with `file:line`, the repro
-  command and where the repro test is.
-- Feature or chore: the scout's verdict, size, where it lands, unknowns and risks.
-
-## Open questions
-- <question>: <who can answer>
-
-## Next
-<the stage to run next: eng-plan for a feature, a fix and eng-verify for a reproduced bug, or "close as not a bug">
+<Pasted tickets only (no ID to refetch): the verbatim description and comments, so
+eng-verify can brief the debugger. With an ID, leave this out; eng-verify refetches it.>
 ```
 
-Copy the subagent's verdict line and stamp exactly. Don't paste its whole report;
-name where the full one is (the repro folder) or offer it on request.
+Copy the subagent's verdict line and stamp exactly. Don't paste its report.

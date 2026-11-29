@@ -26,7 +26,6 @@ In one turn, as parallel calls, run the tracker fetch and this block once (it pr
 names only; don't rerun or extend it):
 
 ```sh
-mkdir -p .agents/work; grep -qxF '.agents/work/' .git/info/exclude 2>/dev/null || echo '.agents/work/' >> .git/info/exclude
 command -v sentry-cli aws gcloud kubectl gh psql | sed 's/^/cli: /'
 env | cut -d= -f1 | grep -iE 'sentry|datadog|new_?relic|betterstack|logtail|grafana|honeycomb|^aws_|google_' | sed 's/^/env: /'
 grep -rIlE '@sentry/|sentry_sdk|dd-trace|ddtrace|newrelic|logtail|winston-cloudwatch|opentelemetry' . --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=vendor 2>/dev/null | head -5 | sed 's/^/sdk: /'
@@ -107,7 +106,10 @@ Retry once. If it fails again, or subagents aren't available, do the work yourse
 
 ## 6. Write the discovery file and relay
 
-Read `references/discovery-format.md` once, only now, and write `.agents/work/<key>-discovery.md` with the file-writing tool (step 1 created the folder)
+Read `references/discovery-format.md` once, only now, and write `.agents/work/<key>-discovery.md` with
+`mkdir -p .agents/work && (grep -qxF '.agents/work/' .git/info/exclude 2>/dev/null || echo '.agents/work/' >> .git/info/exclude) && cat > .agents/work/<key>-discovery.md <<'EOF'` … `EOF`
+(plain: no variables; it creates the folder, keeps it out of git and writes the file in
+one call)
 in one call, as it shows. Don't read the file back or rewrite it. Tell the user its path.
 
 - **Relay a compact version**: the verdict line copied exactly; the claim in one line;

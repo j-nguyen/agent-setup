@@ -20,18 +20,15 @@ them. If you spot any, mention them to the user.
 
 ## 1. Find the plan, target and scope
 
-Run these two plain commands (no shell variables or `$(...)`; they get refused):
+Run this one plain command, once (no shell variables or `$(...)`; they get refused):
 
 ```sh
-mkdir -p .agents/work; grep -qxF '.agents/work/' .git/info/exclude 2>/dev/null || echo '.agents/work/' >> .git/info/exclude; git rev-parse --show-toplevel HEAD; git symbolic-ref --short refs/remotes/origin/HEAD; git status --short; ls docs/plans .agents/work 2>/dev/null
+git rev-parse --show-toplevel HEAD; git merge-base HEAD origin/HEAD 2>/dev/null || git merge-base HEAD main 2>/dev/null || git merge-base HEAD master; git status --short; git diff --stat origin/HEAD...HEAD 2>/dev/null || git diff --stat main...HEAD 2>/dev/null || git diff --stat master...HEAD; ls docs/plans .agents/work 2>/dev/null
 ```
 
-Then, with the base from the second line (strip `origin/`; `main` or `master` if
-that line is empty), fill it in literally:
+Lines 1-3 are the repo root, HEAD and the merge base (base: `origin/HEAD`, else `main`,
+else `master`); then `git status`, the diff stat and the plan and stage files.
 
-```sh
-git merge-base HEAD <base>; git diff --stat <base>...HEAD
-```
 
 - **Plan**: the one the user named; else one in the `ls` output matching the ticket ID,
   branch or PR. If several match, ask. If none, say so and offer eng-plan or eng-review.
@@ -90,7 +87,8 @@ re-run only the failed one alone, once.
 
 ## 3. Skeptic
 
-Send each **Major** deviation, and only those, to `finding-verifier`:
+Send each **Major** deviation, and only those, to `finding-verifier`, except one whose
+evidence is a failed check or test in the report's Checks table (that is proof already):
 
 ```
 Claims from: plan-reviewer
@@ -103,31 +101,36 @@ Drop a Refuted deviation and say so. Keep Confirmed and Uncertain ones.
 
 ## 4. Relay and write the file
 
-Relay a compact version. Without an introduction, show:
-1. the `**Plan:**`, `**Target:**`, `**Verdict:**` and `**Summary:**` lines, copied exactly;
-2. the checklist as counts (`Checklist: 9 Conforms, 1 Deviated (C4), 1 Missing (C6), 2 Not yet`);
-3. the Checks table as `<n> passed, <m> failed`, with one line per failure;
-4. one line per deviation: `A1 · Major · Deviated · C4 · src/orders/service.ts:88 - <Code does, ≤15 words> → <Recommend>`;
-5. unplanned changes and plan gaps, one short line each;
-6. for a bug, the debugger's `**Verdict:**` line; for UI, where the recording is;
-7. the verifier's result lines, and every stamp line, copied exactly;
-8. "Ask for the full report for the evidence table and the suggested plan updates."
+Relay a short version. Without an introduction, show:
+1. the `**Verdict:**` line, copied exactly;
+2. `Checklist: <counts>` and `Checks: <n> passed, <m> failed`, with one line per failure;
+3. one line per deviation: `A1 · Major · Deviated · C4 · src/orders/service.ts:88 - <≤12 words> → <Recommend>`;
+4. unplanned changes and plan gaps, one line each, only if there are any;
+5. for a bug, the debugger's `**Verdict:**` line; for UI, where the recording is;
+6. every stamp line, copied exactly, and "Ask for the full report."
 
 Don't rewrite, soften or re-rank anything. Show the full report verbatim when asked or
 before applying its suggested plan updates. Check the stamp *Reviewed against the plan by
 the plan-reviewer subagent.*; if missing, say the review was done inline and why.
 
-**Write the verify file** with the file-writing tool (or a plain heredoc) to
-`.agents/work/<key>-verify.md`, relative to the repo root, in one call, and don't read it
-back. Step 1 already created the folder and git-excluded it (in a worktree, where `.git`
-is a file, tell the user to add `.agents/work/` to the main checkout's `info/exclude`). Content:
+**Write the verify file only with a key** (a ticket ID or a plan slug; a standalone
+check needs none, so skip it and say so). Write `.agents/work/<key>-verify.md` with
+`mkdir -p .agents/work && (grep -qxF '.agents/work/' .git/info/exclude 2>/dev/null || echo '.agents/work/' >> .git/info/exclude) && cat > .agents/work/<key>-verify.md <<'EOF'` … `EOF`
+(plain: no variables; it creates the folder, keeps it out of git and writes the file in
+one call). Don't read it back. In a worktree (`.git` is a file), tell
+the user to add `.agents/work/` to the main checkout's `info/exclude`. Content:
 
 ```
 **HEAD:** <head sha from the gather>
 **Tree clean:** <yes if the gather's `git status --short` was empty, else no>
 **Verdict:** <verdict>   **Plan:** <path>
-<test results, then the relay above>
+**Checks:** <n passed, m failed>   **Checklist:** <the counts line>
+- <one line per deviation: id · severity · checklist item · file:line · recommend>
+**Skeptic:** <one line, or "not run">
 ```
+
+Keep it to these lines, about 10: it is an index, not a copy of the relay. Write the
+file first, then the chat relay; don't write the same text twice.
 
 eng-review skips its spec pass only when `HEAD` equals its HEAD and the tree is clean.
 

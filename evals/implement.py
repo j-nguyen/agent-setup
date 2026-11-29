@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Implement-plan evals: does the implement-plan skill build an accepted plan, on the cheaper
+"""Implement evals: does the eng-implement skill build an accepted plan, on the cheaper
 `implementer` subagent, without over-engineering it? Standard library only.
 
 For every (case, agent, trial) with `"kind": "implement"` in its expected.json:
@@ -133,7 +133,9 @@ def run_one(case: Path, agent: str, trial: int, run_dir: Path, args) -> dict:
         t0 = time.time()
         try:
             r = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, timeout=args.timeout,
-                               stdin=subprocess.DEVNULL, env={**base.os.environ, "PWD": str(repo)})
+                               stdin=subprocess.DEVNULL,
+                               env={**base.os.environ, "PWD": str(repo),
+                                    "AGENT_PLANS_DIR": str(Path(tmp) / "agent-plans")})
             raw, err, code = r.stdout, r.stderr, r.returncode
         except subprocess.TimeoutExpired as e:
             raw = e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or "")
@@ -166,7 +168,7 @@ def run_one(case: Path, agent: str, trial: int, run_dir: Path, args) -> dict:
         "size_ok": len(added) <= exp.get("max_added_lines", 10**9),
         "forbidden_hits": forbidden,
         "no_commits": commits == 1,
-        "used_skill": bool(base.skill_re("implement-plan").search(raw)),
+        "used_skill": bool(base.skill_re("eng-implement").search(raw)),
         "delegated": STAMP in raw or any(STAMP in s for s in subs) or bool(DELEGATION_RE.search(raw)),
         "models": models_used(agent, raw, t0),
         "usage": base.usage_summary(agent, raw),
@@ -183,7 +185,7 @@ def run_one(case: Path, agent: str, trial: int, run_dir: Path, args) -> dict:
 
 def summary(results: list[dict], args) -> str:
     yn = lambda b: "✅" if b else "❌"  # noqa: E731
-    lines = [f"# implement-plan eval — {datetime.now():%Y-%m-%d %H:%M}", "",
+    lines = [f"# eng-implement eval — {datetime.now():%Y-%m-%d %H:%M}", "",
              f"Models: {json.dumps(args.models) if args.models else 'each tool default'}.", "",
              "| case | agent | trial | tests | scope | plan untouched | added lines | over-engineering | "
              "no commits | skill | delegated | subagent model | main model | time | tokens |",

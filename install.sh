@@ -6,7 +6,7 @@
 #   ./install.sh --no-path  don't add `agent-setup` to ~/.local/bin
 #   ./install.sh --trackers=github,jira   choose ticket trackers without the prompt
 #                                         (github, jira, gitlab, linear, or none)
-#   ./install.sh --only=review-changes,memory   install only these items (and what they need)
+#   ./install.sh --only=eng-review,memory   install only these items (and what they need)
 #   ./install.sh --skip=record-feature          install everything except these items
 set -eu
 
@@ -24,7 +24,7 @@ for arg in "$@"; do
     --trackers=*) TRACKERS="${arg#--trackers=}" ;;
     --trackers) echo "use --trackers=github,jira (with =)" >&2; exit 2 ;;
     --only=*) ONLY="${arg#--only=}" ;;
-    --only) echo "use --only=review-changes,memory (with =)" >&2; exit 2 ;;
+    --only) echo "use --only=eng-review,memory (with =)" >&2; exit 2 ;;
     --skip=*) SKIP="${arg#--skip=}" ;;
     --skip) echo "use --skip=record-feature (with =)" >&2; exit 2 ;;
     -h|--help) sed -n '2,11p' "$0"; exit 0 ;;

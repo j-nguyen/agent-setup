@@ -1,6 +1,7 @@
 # Plan: JSON output for `tally report`
 
 **Status:** Accepted
+**Checked:** Passed 2026-11-29 (8ebd4c3ba98a)
 **Date:** 2026-11-17
 **Ticket:** PROJ-101
 **Scope:** add `--json` to the existing `report` command

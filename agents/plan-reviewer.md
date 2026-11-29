@@ -1,12 +1,9 @@
 ---
 name: plan-reviewer
 description: >
-  Read-only architecture conformance reviewer that never changes code. Give it
-  a plan file (from the plan-architecture skill) and a review target (diff,
-  branch, PR or commit); it checks the implementation against the plan's
-  conformance checklist and reports deviations, unplanned changes and plan
-  gaps, recommending for each whether to fix the code or update the plan. Used
-  by the plan-architecture skill in review mode.
+  Read-only conformance reviewer. Give it a plan file and a target; it runs the
+  Done-when checks and tests (`Run checks: yes`), checks the plan's checklist, and
+  reports deviations with fix-code or update-plan advice. Used by eng-verify.
 access: read-only
 claude:
   model: opus
@@ -37,4 +34,4 @@ Principles:
 
 <!-- include: shared/code-search.md -->
 
-<!-- include: skills/plan-architecture/references/conformance.md -->
+<!-- include: skills/eng-verify/references/conformance.md -->

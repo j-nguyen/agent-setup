@@ -39,7 +39,7 @@ If the preview shows **CONFLICT** lines, it stops without changing anything. See
 
 ## 3. Ticket trackers
 
-`install.sh` asks which trackers you use, so `debug-ticket` can fetch tickets
+`install.sh` asks which trackers you use, so `eng-discover` can fetch tickets
 itself. Pasted ticket text always works, even with none chosen.
 
 | Choice | What gets set up | You do once |
@@ -77,9 +77,9 @@ To install only some, save a choice:
 ```sh
 agent-setup select                      # show the current choice
 agent-setup select --ask                # checklist: toggle numbers or names, 'all', 'none', Enter saves
-agent-setup select --only review-changes,memory   # just these
+agent-setup select --only eng-review,memory   # just these
 agent-setup select --skip record-feature          # everything except these
-agent-setup select --add debug-ticket             # change the saved choice
+agent-setup select --add eng-discover             # change the saved choice
 agent-setup select --remove memory
 agent-setup select --all                          # back to everything
 agent-setup sync                        # installs the chosen items, removes what it installed for the rest
@@ -91,7 +91,7 @@ and runs the same command.
 
 - **Needs.** A skill also installs the subagents it starts, even if you did not pick them.
   `sync`, `status` and `doctor` print a line like
-  `also installs agents/architect (needed by skills/plan-architecture)`.
+  `also installs agents/architect (needed by skills/eng-plan)`.
   The links are in `requires.json`. Your saved choice is not changed.
 - **Instruction blocks.** The `memory` and `devservers` blocks in each tool's instruction
   file follow their MCP servers. Deselect a server and `sync` removes its block.
@@ -254,8 +254,15 @@ You want `ok` on every line. `todo`/`info` lines tell you about sign-ins
 you haven't done yet, and `FIX` lines say exactly what to run.
 
 Then **restart any open agent sessions** and try it in a real repo:
-- "review my changes before I merge" → `review-changes` skill → `code-reviewer` subagent
-- "does issue #123 reproduce?" (or paste a bug report) → `debug-ticket` skill → `debugger` subagent
+- "review my changes before I merge" → `eng-review` skill → `code-reviewer` subagent
+- "does issue #123 reproduce?" (or paste a bug report) → `eng-discover` skill → `debugger` subagent
+- "plan this feature", then "check the plan", "implement the plan", "does it match the plan?"
+  → `eng-plan`, `eng-check-plan`, `eng-implement`, `eng-verify`; "write the PR description" → `eng-handoff`
+
+Upgrading from the earlier skill names? A saved choice that uses them is rewritten to
+the new `eng-*` names on the next `sync` (the old planning skill becomes `eng-plan`,
+`eng-check-plan` and `eng-verify`), and the old names still work on the command line.
+The map is `SKILL_RENAMES` in `bin/agent-setup`.
 
 ## 5. Day to day
 

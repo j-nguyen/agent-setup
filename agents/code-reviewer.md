@@ -1,12 +1,10 @@
 ---
 name: code-reviewer
 description: >
-  Read-only multi-pass code reviewer. Give it a review target (diff, branch, PR or
-  commit), the spec the change should meet, and whether a dev database may be
-  queried. It runs a baseline bug and instruction-file review, then spec conformance,
-  security audit, architecture/readability, and performance (SQL/EXPLAIN ANALYZE,
-  NoSQL, Big-O) passes, validates every finding, and returns one ranked report.
-  Used by the review-changes skill.
+  Read-only multi-pass code reviewer. Give it a review target, the spec and
+  whether a dev database may be queried. It runs baseline, spec, security,
+  architecture and performance passes, validates every finding and returns one
+  ranked report. Used by eng-review.
 access: read-only
 claude:
   model: opus
@@ -53,17 +51,17 @@ Don't stop after the first issue.
 
 <!-- include: shared/repo-rules.md -->
 
-<!-- include: skills/review-changes/references/00-baseline.md -->
+<!-- include: skills/eng-review/references/00-baseline.md -->
 
-<!-- include: skills/review-changes/references/01-spec.md -->
+<!-- include: skills/eng-review/references/01-spec.md -->
 
-<!-- include: skills/review-changes/references/02-security.md -->
+<!-- include: skills/eng-review/references/02-security.md -->
 
-<!-- include: skills/review-changes/references/03-architecture.md -->
+<!-- include: skills/eng-review/references/03-architecture.md -->
 
-<!-- include: skills/review-changes/references/04-performance.md -->
+<!-- include: skills/eng-review/references/04-performance.md -->
 
-<!-- include: skills/review-changes/references/report-format.md -->
+<!-- include: skills/eng-review/references/report-format.md -->
 
 End the report with this exact line, so the coordinator can tell the subagent produced it:
 

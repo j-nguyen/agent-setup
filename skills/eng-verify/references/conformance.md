@@ -24,6 +24,20 @@ reviews belong to the code reviewer. Stay read-only.
   whole change, plus whatever surrounding code you need to understand it.
 - Apply the project-specific rules described above.
 
+### V2b. Run the checks (only when the brief says `Run checks: yes`)
+
+Do this once, before V3, so the checklist verdicts rest on results:
+- Run each in-scope step's *Done when* that is a command, and the tests the plan's
+  test plan names (one file or test name at a time; use the repo's `## Tests` section).
+  Run no more than the plan lists; don't run the full suite unless the plan says so.
+- Stay read-only: run only commands that don't change tracked files, the database or
+  shared services. If a check needs something that does (a migration, a deploy, a
+  server on a busy port), don't run it; record it as `Not run` with the reason.
+- Record a **Checks** table in the report: step or test, command, result, one key line
+  of output. A failing check is evidence for the checklist item it belongs to; a
+  *Done when* that fails is at least a Major deviation.
+- Say in Coverage which checks you ran and which you skipped.
+
 ### What counts as drift
 
 A plan fixes the architecture and leaves the implementation details to whoever
@@ -124,6 +138,11 @@ severe first. Leave out empty sections except where marked "always".
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | C1 | … | Conforms | `src/billing/charge.ts:40` |
+
+## Checks (only when `Run checks: yes`)
+| Step or test | Command | Result | Key output |
+|---|---|---|---|
+| step 2 | `python3 -m unittest …` | Pass | `OK (12 tests)` |
 
 ## Deviations
 ### A1 · Major · Deviated · C4 · `src/orders/service.ts:88`

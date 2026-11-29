@@ -71,8 +71,8 @@ class CoreTests(SelectionCase):
 
     def test_requires_file_lists_the_skill_links(self):
         requires = self.m.load_requires()
-        self.assertEqual(len(requires), 5)
-        self.assertEqual(requires["skills/review-changes"], ["agents/code-reviewer", "agents/finding-verifier"])
+        self.assertEqual(len(requires), 7)
+        self.assertEqual(requires["skills/eng-review"], ["agents/code-reviewer", "agents/finding-verifier"])
         self.m.validate_requires(requires, self.load()[3])
 
     def test_catalog_leaves_out_optional_servers(self):
@@ -91,12 +91,12 @@ class CoreTests(SelectionCase):
 
     def test_closure_adds_required_agents_with_notes(self):
         cat = self.load()[3]
-        cfg = {"selection": self.m.selection_maps(cat, {"skills/review-changes"})}
+        cfg = {"selection": self.m.selection_maps(cat, {"skills/eng-review"})}
         eff, notes = self.m.effective_selection(cfg, cat)
-        self.assertEqual(eff["skills"], {"review-changes"})
+        self.assertEqual(eff["skills"], {"eng-review"})
         self.assertEqual(eff["agents"], {"code-reviewer", "finding-verifier"})
         self.assertEqual(eff["mcp"], set())
-        self.assertIn("also installs agents/code-reviewer (needed by skills/review-changes)", notes)
+        self.assertIn("also installs agents/code-reviewer (needed by skills/eng-review)", notes)
         self.assertTrue(cfg["selection"]["agents"]["code-reviewer"] is False)
 
     def test_unknown_names_in_the_config_are_ignored(self):
@@ -108,9 +108,50 @@ class CoreTests(SelectionCase):
     def test_new_items_are_those_the_choice_does_not_mention(self):
         cat = self.load()[3]
         maps = self.m.selection_maps(cat, set())
-        del maps["skills"]["debug-ticket"]
+        del maps["skills"]["eng-discover"]
         new = self.m.new_items({"selection": maps}, cat)
-        self.assertEqual(new, {"skills": ["debug-ticket"], "agents": [], "mcp": []})
+        self.assertEqual(new, {"skills": ["eng-discover"], "agents": [], "mcp": []})
+
+    def test_old_skill_names_migrate_in_a_saved_selection(self):
+        cat = self.load()[3]
+        cfg = {"selection": {"skills": {"plan-architecture": True, "review-changes": False,
+                                        "debug-ticket": True, "implement-plan": True,
+                                        "eng-implement": False}, "agents": {}, "mcp": {}}}
+        sel = self.m.saved_selection(cfg)
+        self.assertEqual(sel["skills"], {"eng-plan": True, "eng-check-plan": True, "eng-verify": True,
+                                         "eng-review": False, "eng-discover": True,
+                                         "eng-implement": False})  # an existing new key wins
+        # The rewrite is in place, so the next config save keeps it.
+        self.assertIs(cfg["selection"]["skills"], sel["skills"])
+        self.assertNotIn("plan-architecture", cfg["selection"]["skills"])
+        self.assertEqual(self.m.new_items(cfg, cat)["skills"],
+                         [n for n in cat["skills"] if n not in sel["skills"]])
+
+    def test_migrated_selection_leaves_no_old_name_new(self):
+        cat = {"skills": ["eng-plan", "eng-check-plan", "eng-verify", "eng-review"],
+               "agents": [], "mcp": []}
+        cfg = {"selection": {"skills": {"plan-architecture": True, "review-changes": True},
+                             "agents": {}, "mcp": {}}}
+        self.assertEqual(self.m.new_items(cfg, cat), {"skills": [], "agents": [], "mcp": []})
+
+    def test_old_skill_names_alias_on_the_command_line(self):
+        cat = {"skills": ["eng-review", "eng-plan", "eng-check-plan", "eng-verify"],
+               "agents": [], "mcp": []}
+        self.assertEqual(self.m.resolve_items(["review-changes"], cat), [("skills", "eng-review")])
+        self.assertEqual(self.m.resolve_items(["skills/plan-architecture"], cat),
+                         [("skills", "eng-plan"), ("skills", "eng-check-plan"), ("skills", "eng-verify")])
+        with self.assertRaisesRegex(ValueError, "unknown item"):
+            self.m.resolve_items(["agents/review-changes"], cat)
+
+    def test_load_comment_renders_an_absolute_read_instruction(self):
+        src = self.m.REPO / "agents" / "x.md"
+        spec = self.m.REPO / "skills" / "eng-review" / "references" / "01-spec.md"
+        for path in ("skills/eng-review/references/01-spec.md", "{repo}/skills/eng-review/references/01-spec.md"):
+            out = self.m.expand_includes(f"a\n<!-- load: {path} -->\nb", src)
+            self.assertEqual(out, f"a\nBefore Pass 1, read `{spec}`.\nb")
+        self.assertTrue(spec.is_file())
+        with self.assertRaisesRegex(ValueError, "must be a file inside the repo"):
+            self.m.expand_includes("<!-- load: skills/nope.md -->", src)
 
     def test_filter_keeps_optional_servers(self):
         self.config_file().parent.mkdir(parents=True)
@@ -131,8 +172,8 @@ class CoreTests(SelectionCase):
 
     def test_validate_rejects_unknown_requires_names(self):
         bad = self.tmp / "requires.json"
-        for content in ({"skills/review-changes": ["agents/nope"]}, {"skills/nope": ["agents/architect"]},
-                        {"review-changes": ["agents/architect"]}):
+        for content in ({"skills/eng-review": ["agents/nope"]}, {"skills/nope": ["agents/architect"]},
+                        {"eng-review": ["agents/architect"]}):
             bad.write_text(json.dumps(content))
             self.m.REQUIRES_FILE = bad
             with self.assertRaisesRegex(ValueError, "requires.json: unknown item"):
@@ -155,10 +196,10 @@ class SyncTests(SelectionCase):
         self.assertFalse(self.config_file().exists())
 
     def test_only_installs_the_skill_and_its_agents(self):
-        self.ok("select", "--only", "review-changes")
+        self.ok("select", "--only", "eng-review")
         r = self.ok("sync", *TARGETS)
-        self.assertIn("also installs agents/code-reviewer (needed by skills/review-changes)", r.stdout)
-        self.assertEqual(self.installed_skills(), ["review-changes"])
+        self.assertIn("also installs agents/code-reviewer (needed by skills/eng-review)", r.stdout)
+        self.assertEqual(self.installed_skills(), ["eng-review"])
         self.assertEqual(self.installed_agents(), ["code-reviewer", "finding-verifier"])
         self.assertNotIn("memory", self.codex_config() if (Path(self.env["CODEX_HOME"]) / "config.toml").exists()
                          else "")
@@ -174,7 +215,7 @@ class SyncTests(SelectionCase):
         self.assertIn("remove", r.stdout)
         self.assertNotIn("record-feature", self.installed_skills())
         self.assertNotIn("browser-recorder", self.installed_agents())
-        self.assertIn("review-changes", self.installed_skills())
+        self.assertIn("eng-review", self.installed_skills())
         self.assertIn("someone-elses-skill", self.installed_skills())
         self.assertNotIn("codegraph", self.codex_config())
         self.assertIn("memory", self.codex_config())
@@ -201,26 +242,26 @@ class SyncTests(SelectionCase):
         self.assertNotIn("agent-setup", self.instructions())
 
     def test_new_items_are_skipped_with_yes_and_without_a_tty(self):
-        self.ok("select", "--only", "review-changes")
+        self.ok("select", "--only", "eng-review")
         cfg = self.config()
-        del cfg["selection"]["skills"]["debug-ticket"]
+        del cfg["selection"]["skills"]["eng-discover"]
         self.config_file().write_text(json.dumps(cfg))
         for extra in (("--yes",), ()):  # run_cli has no TTY, so both skip
             r = self.ok("sync", *extra, *TARGETS)
-            self.assertIn("skipped   skills/debug-ticket", r.stdout)
-            self.assertIn("select --add skills/debug-ticket", r.stdout)
+            self.assertIn("skipped   skills/eng-discover", r.stdout)
+            self.assertIn("select --add skills/eng-discover", r.stdout)
             self.assertEqual(self.config(), cfg)
-            self.assertNotIn("debug-ticket", self.installed_skills())
+            self.assertNotIn("eng-discover", self.installed_skills())
 
     def test_dry_run_lists_new_items_and_never_asks(self):
-        self.ok("select", "--only", "review-changes")
+        self.ok("select", "--only", "eng-review")
         cfg = self.config()
-        del cfg["selection"]["skills"]["debug-ticket"]
+        del cfg["selection"]["skills"]["eng-discover"]
         self.config_file().write_text(json.dumps(cfg))
         r = self.ok("sync", "--dry-run", *TARGETS)
-        self.assertIn("new (not selected)  skills/debug-ticket", r.stdout)
+        self.assertIn("new (not selected)  skills/eng-discover", r.stdout)
         self.assertEqual(self.config(), cfg)
-        new = {"skills": ["debug-ticket"], "agents": [], "mcp": []}
+        new = {"skills": ["eng-discover"], "agents": [], "mcp": []}
         with mock.patch.object(self.m, "is_interactive", return_value=True), \
                 mock.patch("builtins.input", side_effect=AssertionError("must not ask")):
             self.assertEqual(self.m.resolve_new_items(cfg, new, {}, dry=True, yes=False), cfg)
@@ -256,18 +297,18 @@ class SelectCommandTests(SelectionCase):
         self.assertEqual([n for n, v in maps["mcp"].items() if v], ["memory"])
         self.assertEqual([n for n, v in maps["agents"].items() if v], ["architect"])
         self.assertFalse(any(maps["skills"].values()))
-        self.ok("select", "--skip", "skills/debug-ticket")
+        self.ok("select", "--skip", "skills/eng-discover")
         maps = self.maps()
-        self.assertFalse(maps["skills"]["debug-ticket"])
-        self.assertTrue(maps["skills"]["review-changes"])
+        self.assertFalse(maps["skills"]["eng-discover"])
+        self.assertTrue(maps["skills"]["eng-review"])
         self.ok("select", "--all")
         self.assertTrue(all(all(v.values()) for v in self.maps().values()))
 
     def test_add_and_remove_change_the_saved_choice(self):
         self.ok("select", "--only", "memory")
-        self.ok("select", "--add", "review-changes,devservers")
+        self.ok("select", "--add", "eng-review,devservers")
         maps = self.maps()
-        self.assertTrue(maps["skills"]["review-changes"])
+        self.assertTrue(maps["skills"]["eng-review"])
         self.assertTrue(maps["mcp"]["devservers"])
         self.ok("select", "--remove", "memory")
         self.assertFalse(self.maps()["mcp"]["memory"])
@@ -277,7 +318,7 @@ class SelectCommandTests(SelectionCase):
         self.ok("select", "--remove", "record-feature")
         maps = self.maps()
         self.assertFalse(maps["skills"]["record-feature"])
-        self.assertTrue(maps["skills"]["review-changes"])
+        self.assertTrue(maps["skills"]["eng-review"])
 
     def test_bad_names_and_exclusive_flags_fail(self):
         r = self.run_cli("select", "--only", "nope")
@@ -297,19 +338,19 @@ class SelectCommandTests(SelectionCase):
 
     def test_show_current_choice(self):
         self.assertIn("No saved choice", self.ok("select").stdout)
-        self.ok("select", "--only", "review-changes")
+        self.ok("select", "--only", "eng-review")
         out = self.ok("select").stdout
-        self.assertIn("[x] skills/review-changes", out)
+        self.assertIn("[x] skills/eng-review", out)
         self.assertIn("[+] agents/code-reviewer", out)
-        self.assertIn("[ ] skills/debug-ticket", out)
+        self.assertIn("[ ] skills/eng-discover", out)
 
     def test_ask_checklist_toggles_and_saves(self):
         cat = self.m.catalog(self.m.load_skills(), self.m.load_agents(), self.m.load_mcp())
         desc = {}
-        answers = iter(["none", "skills/review-changes, memory", "bogus", ""])
+        answers = iter(["none", "skills/eng-review, memory", "bogus", ""])
         with mock.patch("builtins.input", side_effect=lambda _p: next(answers)):
             chosen = self.m.ask_selection({}, cat, desc, self.m.load_requires())
-        self.assertEqual(chosen, {"skills/review-changes", "mcp/memory"})
+        self.assertEqual(chosen, {"skills/eng-review", "mcp/memory"})
 
     def test_ask_checklist_eof_keeps_the_saved_choice(self):
         cat = self.m.catalog(self.m.load_skills(), self.m.load_agents(), self.m.load_mcp())
@@ -338,7 +379,7 @@ class DoctorStatusTests(SelectionCase):
         fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
 
     def test_doctor_is_clean_after_a_partial_sync(self):
-        self.ok("select", "--only", "review-changes,memory")
+        self.ok("select", "--only", "eng-review,memory")
         r = self.run_cli("sync", extra_env=None, path=str(self.bin))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         r = self.run_cli("doctor", path=str(self.bin))
@@ -348,20 +389,20 @@ class DoctorStatusTests(SelectionCase):
         self.assertNotIn("FIX", r.stdout)
 
     def test_doctor_flags_a_selected_item_that_is_not_installed(self):
-        self.ok("select", "--only", "review-changes")
+        self.ok("select", "--only", "eng-review")
         self.run_cli("sync", path=str(self.bin))
-        self.ok("select", "--add", "debug-ticket")
+        self.ok("select", "--add", "eng-discover")
         r = self.run_cli("doctor", path=str(self.bin))
         self.assertEqual(r.returncode, 1, r.stdout)
-        self.assertIn("skill debug-ticket not linked", r.stdout)
+        self.assertIn("skill eng-discover not linked", r.stdout)
 
     def test_status_lists_unselected_items(self):
-        self.ok("select", "--only", "review-changes")
+        self.ok("select", "--only", "eng-review")
         out = self.ok("status").stdout
         self.assertIn("not selected:", out)
-        self.assertIn("skills/debug-ticket", out)
+        self.assertIn("skills/eng-discover", out)
         self.assertIn("also installs agents/code-reviewer", out)
-        self.assertIn("skills:    review-changes", out)
+        self.assertIn("skills:    eng-review", out)
 
 
 if __name__ == "__main__":

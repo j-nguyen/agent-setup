@@ -200,7 +200,26 @@ def expand_includes(body: str, src: Path, depth: int = 0) -> str:
             raise ValueError(f"{src}: include {m.group(1)!r} must be a file inside the repo")
         return expand_includes(target.read_text(encoding="utf-8").strip("\n"), target, depth + 1)
 
-    return INCLUDE_RE.sub(sub, body)
+    return LOAD_RE.sub(load_line, INCLUDE_RE.sub(sub, body))
+
+
+LOAD_RE = re.compile(r"^[ \t]*<!--\s*load:\s*(\S+)\s*-->[ \t]*$", re.MULTILINE)
+
+
+def load_line(m: re.Match) -> str:
+    """Render `<!-- load: path -->` as a read instruction with the file's absolute path.
+
+    The file is not inlined, so the subagent reads it only when it reaches that pass. Skills are
+    symlinks to the repo dirs, so the absolute repo path works for every agent. `{repo}` in the
+    path stands for the repo root. A file named `NN-name.md` is introduced as "Pass N".
+    """
+    raw = m.group(1)
+    target = (REPO / raw.replace("{repo}/", "", 1)).resolve()
+    if REPO not in target.parents or not target.is_file():
+        raise ValueError(f"load: {raw!r} must be a file inside the repo")
+    num = re.match(r"(\d+)-", target.name)
+    pass_name = f"Pass {int(num.group(1))}" if num else "this pass"
+    return f"Before {pass_name}, read `{target}`."
 
 
 def load_agents() -> list[dict]:
@@ -401,7 +420,7 @@ def cmd_trackers(args) -> int:
     catalog, cfg = load_trackers(), load_user_config()
     ids = list(catalog)
     if args.ask:
-        print("Which ticket trackers do you use? (debug-ticket fetches tickets from these;")
+        print("Which ticket trackers do you use? (eng-discover fetches tickets from these;")
         print("pasted ticket text always works.)\n")
         for i, tid in enumerate(ids, 1):
             mark = "x" if tid in cfg.get("trackers", []) else " "
@@ -481,7 +500,7 @@ def validate_requires(requires: dict, cat: dict[str, list[str]]) -> None:
         kind, _, name = str(ref).partition("/")
         if kind not in cat or name not in cat[kind]:
             raise ValueError(f"{REQUIRES_FILE.name}: unknown item {ref!r}; use kind/name, "
-                             f"for example skills/review-changes")
+                             f"for example skills/eng-review")
 
     for key, deps in requires.items():
         check(key)
@@ -491,9 +510,29 @@ def validate_requires(requires: dict, cat: dict[str, list[str]]) -> None:
             check(dep)
 
 
+# Skills that were renamed or split. An old name in a saved selection or on the command
+# line maps to the new names. Old names must not appear anywhere else in the repo.
+SKILL_RENAMES: dict[str, list[str]] = {
+    "review-changes": ["eng-review"],
+    "implement-plan": ["eng-implement"],
+    "debug-ticket": ["eng-discover"],
+    "plan-architecture": ["eng-plan", "eng-check-plan", "eng-verify"],
+}
+
+
 def saved_selection(cfg: dict) -> dict | None:
+    """The saved choice. Old skill names are rewritten in place to their new names (an existing new key wins)."""
     sel = cfg.get("selection")
-    return sel if isinstance(sel, dict) else None
+    if not isinstance(sel, dict):
+        return None
+    skills = sel.get("skills")
+    if isinstance(skills, dict):
+        for old, new_names in SKILL_RENAMES.items():
+            if old in skills:
+                value = skills.pop(old)
+                for new in new_names:
+                    skills.setdefault(new, value)
+    return sel
 
 
 def effective_selection(cfg: dict, cat: dict[str, list[str]],
@@ -543,6 +582,10 @@ def resolve_items(tokens: list[str], cat: dict[str, list[str]]) -> list[tuple[st
     out: list[tuple[str, str]] = []
     for token in tokens:
         kind, sep, name = token.partition("/")
+        old = name if sep and kind == "skills" else token
+        if old in SKILL_RENAMES and old not in cat["skills"] and (not sep or kind == "skills"):
+            out += [("skills", new) for new in SKILL_RENAMES[old] if new in cat["skills"]]
+            continue
         if sep:
             if kind not in cat or name not in cat[kind]:
                 raise ValueError(f"unknown item: {token}")
@@ -1562,7 +1605,7 @@ def main() -> int:
     u.set_defaults(fn=cmd_uninstall)
     sub.add_parser("status", help="show sources and installed files").set_defaults(fn=cmd_status)
     sub.add_parser("validate", help="check all sources without installing").set_defaults(fn=cmd_validate)
-    tr = sub.add_parser("trackers", help="choose which ticket trackers debug-ticket connects to")
+    tr = sub.add_parser("trackers", help="choose which ticket trackers eng-discover connects to")
     tr.add_argument("--ask", action="store_true", help="choose interactively")
     tr.add_argument("--set", metavar="LIST", help="e.g. github,jira  (or 'none')")
     tr.add_argument("--gitlab-host", help="self-managed GitLab host, e.g. gitlab.example.com")
@@ -1570,7 +1613,7 @@ def main() -> int:
     se = sub.add_parser("select", help="choose which skills, subagents and MCP servers to install")
     grp = se.add_mutually_exclusive_group()
     grp.add_argument("--ask", action="store_true", help="choose from a checklist")
-    grp.add_argument("--only", metavar="LIST", help="select only these, e.g. review-changes,memory")
+    grp.add_argument("--only", metavar="LIST", help="select only these, e.g. eng-review,memory")
     grp.add_argument("--skip", metavar="LIST", help="select everything except these")
     grp.add_argument("--add", metavar="LIST", help="add these to the saved choice")
     grp.add_argument("--remove", metavar="LIST", help="remove these from the saved choice")

@@ -1,13 +1,9 @@
 ---
 name: implementer
 description: >
-  Implements an accepted plan from the plan-architecture skill, step by step,
-  on a faster, cheaper model. Give it the plan file, the repository, the steps
-  in scope, the test command if known, and any constraints. It follows the
-  plan's decisions without redesigning, writes the code and tests each step
-  calls for, runs them, stops at any step that would need a design change, and
-  returns a report of steps done, tests run, deviations and blockers. It never
-  commits, pushes or switches branches. Used by the implement-plan skill.
+  Implements an accepted plan step by step on a cheaper model. Give it the plan,
+  repo and steps. It follows the plan without redesigning, writes code and tests,
+  stops at any design change and reports. Never commits. Used by eng-implement.
 access: edit
 claude:
   model: sonnet
@@ -51,4 +47,4 @@ Principles:
 
 <!-- include: shared/code-search.md -->
 
-<!-- include: skills/implement-plan/references/implement.md -->
+<!-- include: skills/eng-implement/references/implement.md -->

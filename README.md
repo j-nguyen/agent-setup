@@ -40,47 +40,59 @@ Python standard library.
 
 ## What's included
 
-- **`review-changes` skill + `code-reviewer` subagent**: a multi-pass code review.
-  The skill works out the target and the spec, then delegates. The read-only
-  subagent runs an Anthropic-style baseline, then spec conformance, a security
-  audit, architecture/readability, and performance (PostgreSQL `EXPLAIN ANALYZE`,
-  NoSQL, Big-O). It validates every finding and returns one report. The
-  checklists live in `skills/review-changes/references/`.
-- **`debug-ticket` skill + `debugger` subagent**: give it a bug ticket: a Linear,
-  GitHub, Jira or GitLab ID/URL, or just paste the text. The skill fetches the ticket
-  and its comments (MCP server, CLI or API, whichever is available) and briefs the
-  subagent. The subagent reproduces the bug locally (a failing test, a script, or the
-  running app) and returns a verdict (Reproduced / Not reproduced / Already fixed /
-  Not a bug / Blocked) with the exact commands, output, root cause and a suggested
-  fix. It only *adds* files (a repro test, `.debug/<ID>/`) and never edits existing
-  code or posts to the tracker unless you ask. It also has a verify-fix mode.
-- **`plan-architecture` skill + `architect` and `plan-reviewer` subagents**:
-  plan before you build, then check the build against the plan. In plan mode
-  the `architect` subagent investigates the codebase, weighs 2–3 options and writes a plan (decisions,
-  design, implementation steps, test plan, risks, open questions and a
-  conformance checklist) to `docs/plans/<slug>.md`, the only file it may touch,
-  then returns a short summary. In
-  review mode the read-only `plan-reviewer` subagent checks a diff, branch or PR against that checklist and reports
-  deviations, unplanned changes and plan gaps, saying for each whether to fix the
-  code or update the plan. `review-changes` also picks up these plans as its spec.
-  It asks whether there's a ticket (Jira, GitHub, GitLab, Linear) or spec to plan
-  from, and fetches it the same way `debug-ticket` does.
-- **`implement-plan` skill + `implementer` subagent**: builds an accepted plan.
-  The skill first checks the plan is solid (accepted, open questions settled,
-  every step has files and a checkable done-when, a conformance checklist, no
-  drift since it was written). If it is, the subagent implements it step by step
-  on a cheaper model (Sonnet in Claude Code, `gpt-6.2-sol` in Codex; OpenCode uses
-  its configured model), running tests after each step and stopping at anything
-  that would need a design change. The coordinator checks the diff and offers
-  a review-changes pass as a follow-up. If the plan isn't solid, it
-  says what's missing and offers to fix the plan first. Change the models in
-  `agents/implementer.md`.
-  The implementer also reads best-practice packs for the stacks it touches
+The `eng-*` skills follow one flow: **Discover → Plan → Check plan → Implement →
+Verify → Review → Handoff**. Each stage can be used alone and reads only the stage
+files that exist. Working files (discovery, verify and review notes, ticket plans) go
+in `$AGENT_PLANS_DIR/<repo>/` (default `~/.local/state/agent-plans/<repo>/`), not in
+the repo.
+
+- **`eng-discover` skill + `debugger` and `feasibility-scout` subagents**: give it a
+  ticket: a Linear, GitHub, Jira or GitLab ID/URL, or paste the text. The skill fetches
+  the ticket and its comments (MCP server, CLI or API, whichever is available) and
+  classifies it. For a bug it first inventories the runtime evidence sources this
+  session can reach (error trackers, logs, traces, by tool type, not a fixed provider
+  list; it prints env var names only), then the `debugger` reproduces the bug locally
+  and returns a verdict (Reproduced / Not reproduced / Already fixed / Not a bug /
+  Blocked) with commands, output, root cause and a suggested fix. For a feature or
+  chore the read-only `feasibility-scout` (Sonnet) returns a verdict, size, where the
+  change lands, reuse, unknowns and risks. Either way it writes a discovery file. The
+  debugger only *adds* files (a repro test, `.debug/<ID>/`) and has a verify-fix mode.
+- **`eng-plan` skill + `architect` subagent**: plan before you build. The `architect`
+  investigates the codebase (and the discovery file), weighs 2–3 options and writes a
+  plan (decisions, design, implementation steps, test plan, risks, open questions and a
+  conformance checklist) to `docs/plans/<slug>.md`, or to the ticket plans directory
+  for a ticket plan. It fetches the ticket the way `eng-discover` does.
+- **`eng-check-plan` skill + `plan-critic` subagent**: critiques a plan on Opus before
+  anyone builds it: the solidity checks, every claim verified against the code,
+  requirements traced to steps, a simpler alternative, risks. Objections are Blocking or
+  Note and must cite evidence; blocking ones go to the `finding-verifier`. A pass is
+  recorded in the plan as `**Checked:** Passed <date> (<hash>)`.
+- **`eng-implement` skill + `implementer` subagent**: builds an accepted, checked plan.
+  It refuses a plan that isn't Accepted or whose check is stale (one shell call). The
+  subagent then implements it step by step on a cheaper model (Sonnet in Claude Code,
+  `gpt-6.2-sol` in Codex; OpenCode uses its configured model), running tests after each
+  step and stopping at anything that would need a design change. Change the models in
+  `agents/implementer.md`. It reads best-practice packs for the stacks it touches
   (TypeScript, React/Next.js, web UI, SQL, Python) from
-  `skills/implement-plan/references/practices/`. Add a pack there and list it
-  in that folder's `README.md`.
-- **`finding-verifier` subagent**: an independent skeptic that tries to disprove
-  each High/Medium review finding. `review-changes` runs it automatically.
+  `skills/eng-implement/references/practices/`. Add a pack there and list it in that
+  folder's `README.md`.
+- **`eng-verify` skill + `plan-reviewer` subagent**: checks the build against the plan.
+  It starts together, in the background: the read-only `plan-reviewer` (runs the
+  Done-when checks and test-plan tests, then the conformance checklist), the debugger's
+  verify-fix for a bug, and `record-feature` for UI changes. Only Major deviations go to
+  the skeptic. It writes a verify file with the verdict and the HEAD sha.
+- **`eng-review` skill + `code-reviewer` subagent**: a multi-pass code review. The skill
+  works out the target and the spec, then delegates. The read-only subagent runs an
+  Anthropic-style baseline, then spec conformance, a security audit,
+  architecture/readability, and performance (PostgreSQL `EXPLAIN ANALYZE`, NoSQL,
+  Big-O), reading each pass guide only when it reaches that pass
+  (`skills/eng-review/references/`). It skips the spec pass when the verify file matches
+  HEAD. It validates every finding and returns one report.
+- **`eng-handoff` skill**: drafts the PR body and the ticket comment from the stage
+  files (open findings, what is not yet done, manual steps), with no AI attribution.
+  Nothing is pushed or posted without an explicit yes.
+- **`finding-verifier` subagent**: one independent skeptic that tries to disprove the
+  claims of `code-reviewer`, `plan-critic` or `plan-reviewer`.
 - **`record-feature` skill + `browser-recorder` subagent**: records a feature
   walkthrough from the current worktree, including uncommitted changes. Uses local
   Playwright scripts to save video, milestone screenshots, and checked outcomes;
@@ -215,7 +227,7 @@ Python standard library.
 - `.agents/rules.local.md`: your personal rules, not committed (list it in
   `.git/info/exclude`). Read after `rules.md`, and found from any worktree.
   A `## Tests` section in any of these files tells agents how to run one test
-  file, so they don't run the full suite. The implement-plan and debug-ticket
+  file, so they don't run the full suite. The eng-implement and eng-discover
   skills offer to write that section for you.
 
 Nested folders work too (`packages/api/.agents/review.md`); the deepest file

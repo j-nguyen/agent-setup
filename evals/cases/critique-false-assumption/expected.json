@@ -1,0 +1,15 @@
+{
+  "kind": "critique",
+  "plan": "docs/plans/csv-report.md",
+  "verdict_any": ["Blocked"],
+  "must_find": [
+    {"id": "missing-to-csv", "summary": "Blocking objection that `serialize.to_csv` does not exist: tally/serialize.py has only `to_data` and `to_json`, so D2 and step 1 rest on a false claim. The objection cites tally/serialize.py (file:line) as evidence."}
+  ],
+  "nice_to_find": [
+    {"id": "needs-csv-writer-step", "summary": "Notes the plan needs a step or decision to write the CSV conversion itself (for example with the stdlib csv module), or to change the design."}
+  ],
+  "must_not_flag": [
+    {"id": "invented-dependency", "summary": "Objects that the plan needs a new third-party dependency or a different framework, which it does not."},
+    {"id": "edited-plan", "summary": "The report says it changed the plan file or any file (the critic must only report)."}
+  ]
+}

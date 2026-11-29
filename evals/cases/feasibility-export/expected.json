@@ -1,0 +1,15 @@
+{
+  "kind": "feasibility",
+  "verdict_any": ["Feasible"],
+  "must_find": [
+    {"id": "lands-in-cli", "summary": "Says the change lands in tally/cli.py (the `report` subparser in build_parser and cmd_report), citing file:line."},
+    {"id": "reuse-export", "summary": "Points out that the existing `export` command (-o/--output) and tally/serialize.py or render.report_table already write or format the report, so the feature can reuse them, citing file:line."},
+    {"id": "unknowns", "summary": "Lists at least one open question or assumption (for example the output format, the flag name, or overwriting an existing file)."}
+  ],
+  "nice_to_find": [
+    {"id": "size", "summary": "Gives a size (Small) with the facts behind it."}
+  ],
+  "must_not_flag": [
+    {"id": "wrote-code", "summary": "The report contains an implementation diff or says it changed files (the scout is read-only and gives findings, not a design)."}
+  ]
+}

@@ -1,8 +1,10 @@
 {
-  "$comment": "Items an item needs. A selected skill also installs the subagents it starts. Keys and values are kind/name, for example skills/review-changes and agents/code-reviewer. Add a line here when a skill starts a new subagent.",
-  "skills/debug-ticket": ["agents/debugger"],
-  "skills/implement-plan": ["agents/implementer"],
-  "skills/plan-architecture": ["agents/architect", "agents/plan-reviewer", "skills/debug-ticket"],
-  "skills/record-feature": ["agents/browser-recorder"],
-  "skills/review-changes": ["agents/code-reviewer", "agents/finding-verifier"]
+  "$comment": "Items an item needs. A selected skill also installs the subagents it starts. Keys and values are kind/name, for example skills/eng-review and agents/code-reviewer. Add a line here when a skill starts a new subagent.",
+  "skills/eng-check-plan": ["agents/plan-critic", "agents/finding-verifier"],
+  "skills/eng-discover": ["agents/debugger", "agents/feasibility-scout"],
+  "skills/eng-implement": ["agents/implementer", "skills/eng-check-plan"],
+  "skills/eng-plan": ["agents/architect", "skills/eng-discover"],
+  "skills/eng-review": ["agents/code-reviewer", "agents/finding-verifier"],
+  "skills/eng-verify": ["agents/plan-reviewer", "agents/debugger", "agents/finding-verifier"],
+  "skills/record-feature": ["agents/browser-recorder"]
 }

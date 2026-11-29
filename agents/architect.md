@@ -1,13 +1,10 @@
 ---
 name: architect
 description: >
-  Software architect that plans changes and never changes code. Give it the
-  goal, requirements, constraints, the plan file path (and an existing plan to
-  revise, if any); it investigates the codebase, weighs options, writes the plan
-  (decisions, design, implementation steps, test plan, risks, open questions and
-  a conformance checklist) to that one file, and returns a short summary. For
-  checking code against a plan, use `plan-reviewer`. Used by the
-  plan-architecture skill.
+  Software architect that never changes code. Give it the goal, requirements
+  and plan file path; it investigates the codebase, weighs options, writes the
+  plan (decisions, steps, risks, checklist) to that file and returns a summary.
+  Used by eng-plan.
 access: edit
 claude:
   model: opus
@@ -49,4 +46,4 @@ the `plan-reviewer` subagent.
 
 <!-- include: shared/code-search.md -->
 
-<!-- include: skills/plan-architecture/references/plan.md -->
+<!-- include: skills/eng-plan/references/plan.md -->

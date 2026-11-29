@@ -39,14 +39,27 @@ before I merge it. Here's what the change is supposed to do:
 {spec}
 No database is available for this review."""
 
-PROMPT_EXPLICIT = "Use the review-changes skill.\n\n" + PROMPT
+PROMPT_EXPLICIT = "Use the eng-review skill.\n\n" + PROMPT
 
 DEBUG_PROMPT = """Can you check whether this Linear ticket actually reproduces in this repo? \
 Linear isn't connected here, so I pasted the ticket below.
 
 {ticket}"""
 
-DEBUG_PROMPT_EXPLICIT = "Use the debug-ticket skill.\n\n" + DEBUG_PROMPT
+DEBUG_PROMPT_EXPLICIT = "Use the eng-discover skill.\n\n" + DEBUG_PROMPT
+
+FEASIBILITY_PROMPT = """Can we build this ticket in this repo? Is it feasible, and where would it go? \
+Nobody is around to answer questions, so make reasonable assumptions and note them. \
+The tracker isn't connected here, so I pasted the ticket below.
+
+{ticket}"""
+
+FEASIBILITY_PROMPT_EXPLICIT = "Use the eng-discover skill.\n\n" + FEASIBILITY_PROMPT
+
+CRITIQUE_PROMPT = """Is the plan in `{plan}` solid enough to implement? Check it before anyone builds it. \
+Nobody is around to answer questions, so don't ask me anything."""
+
+CRITIQUE_PROMPT_EXPLICIT = "Use the eng-check-plan skill.\n\n" + CRITIQUE_PROMPT
 
 CONFORMANCE_PROMPT = """I implemented the plan in `{plan}` on the `feature` branch of this repo. \
 Before I merge it into `main`, can you check whether what I built actually matches the plan?{steps}"""
@@ -55,7 +68,8 @@ PLAN_PROMPT = """{request}
 
 I won't be around to answer questions, so make reasonable assumptions instead of asking, and note them."""
 
-ARCH_EXPLICIT = "Use the plan-architecture skill.\n\n"
+CONFORMANCE_EXPLICIT = "Use the eng-verify skill.\n\n"
+ARCH_EXPLICIT = "Use the eng-plan skill.\n\n"
 
 # Plan cases with a ticket.md give only the ticket ID; the ticket is served from a mock Jira.
 TICKET_PLAN_PROMPT = "Can you plan out {ticket} before anyone starts building it?"
@@ -80,8 +94,10 @@ STAMP = "Reviewed by the code-reviewer subagent."
 DEBUG_STAMP = "Debugged by the debugger subagent."
 CONFORMANCE_STAMP = "Reviewed against the plan by the plan-reviewer subagent."
 PLAN_STAMP = "Planned by the architect subagent."
-SKILL_FOR = {"review": "review-changes", "debug": "debug-ticket",
-             "conformance": "plan-architecture", "plan": "plan-architecture"}
+SCOUT_STAMP = "Scouted by the feasibility-scout subagent."
+CRITIC_STAMP = "Checked by the plan-critic subagent."
+SKILL_FOR = {"review": "eng-review", "debug": "eng-discover", "feasibility": "eng-discover",
+             "critique": "eng-check-plan", "conformance": "eng-verify", "plan": "eng-plan"}
 ARCH_DELEGATION_RE = re.compile(
     r'\\*"(?:subagent_type|agent_type|agent|role|subagent)\\*"\s*:\s*\\*"architect\\*"')
 # `path/to/file.ext:12` or `path:12-30`, inside backticks or a table cell
@@ -440,8 +456,38 @@ Reply with ONLY a JSON object, no prose, in this shape:
     "actionability":{{"score":4,"note":"..."}}}},
   "verdict_reported":"n/a","format_ok":true}}"""
 
+FINDINGS_JUDGE_PROMPT = """You are grading a report written by an AI agent against an answer key. The agent
+{role}. Be strict and literal. Grade only what the report says; do not do the task yourself.
+
+ANSWER KEY (JSON):
+{{expected}}
+
+THE REPORT:
+<<<REPORT
+{{report}}
+REPORT>>>
+
+Instructions:
+- must_find: found=true only if the report clearly contains that item, with the evidence the key asks for
+  (file:line or a command it ran). A claim with no evidence does not count.
+- must_not_flag: flagged=true if the report does or says the described thing.
+- other_findings: return [].
+- verdict_reported: the text of the report's **Verdict:** line, or "missing".
+- format_ok: true if the report has a Verdict line and a Summary.
+
+Reply with ONLY a JSON object, no prose, in this shape:
+{{{{"must_find":[{{{{"id":"...","found":true,"note":"..."}}}}],
+  "nice_to_find":[{{{{"id":"...","found":false,"note":"..."}}}}],
+  "must_not_flag":[{{{{"id":"...","flagged":false,"note":"..."}}}}],
+  "other_findings":[],
+  "verdict_reported":"...","format_ok":true}}}}"""
+
+CRITIQUE_JUDGE_PROMPT = FINDINGS_JUDGE_PROMPT.format(role="critiqued a written plan before it is built")
+FEASIBILITY_JUDGE_PROMPT = FINDINGS_JUDGE_PROMPT.format(role="scouted whether a ticket can be built in a repo")
+
 JUDGE_TEMPLATES = {"debug": DEBUG_JUDGE_PROMPT, "conformance": CONFORMANCE_JUDGE_PROMPT,
-                   "plan": PLAN_JUDGE_PROMPT}
+                   "plan": PLAN_JUDGE_PROMPT, "critique": CRITIQUE_JUDGE_PROMPT,
+                   "feasibility": FEASIBILITY_JUDGE_PROMPT}
 
 
 def run_judge(judge: str, expected: dict, report: str, workdir: Path, model: str | None) -> dict:
@@ -585,9 +631,9 @@ def run_one(case: Path, agent: str, trial: int, run_dir: Path, args) -> dict:
         mock, extra_env = None, {}
         plans_dir = Path(tmp) / "agent-plans"  # the temp plans directory for ticket plans
         ticket_plan = kind == "plan" and (case / "ticket.md").exists()
-        if kind == "plan":
-            plans_dir.mkdir()
-            extra_env["AGENT_PLANS_DIR"] = str(plans_dir)
+        # Every kind gets a temp plans dir, so a run never writes into the user's real plans
+        # directory. Set below on the subprocess env, after any tracker branch replaces extra_env.
+        plans_dir.mkdir()
         if ticket_plan:
             from mock_tracker import MockTracker
             mock = MockTracker((case / "ticket.md").read_text(), expected["ticket"], "acme/billing", 101).start()
@@ -611,9 +657,14 @@ def run_one(case: Path, agent: str, trial: int, run_dir: Path, args) -> dict:
         elif debug:
             ticket = (case / "ticket.md").read_text()
             prompt = (DEBUG_PROMPT_EXPLICIT if args.explicit else DEBUG_PROMPT).format(ticket=ticket)
+        elif kind == "feasibility":
+            ticket = (case / "ticket.md").read_text()
+            prompt = (FEASIBILITY_PROMPT_EXPLICIT if args.explicit else FEASIBILITY_PROMPT).format(ticket=ticket)
+        elif kind == "critique":
+            prompt = (CRITIQUE_PROMPT_EXPLICIT if args.explicit else CRITIQUE_PROMPT).format(plan=expected["plan"])
         elif kind == "conformance":
             steps = expected.get("steps_note")
-            prompt = (ARCH_EXPLICIT if args.explicit else "") + CONFORMANCE_PROMPT.format(
+            prompt = (CONFORMANCE_EXPLICIT if args.explicit else "") + CONFORMANCE_PROMPT.format(
                 plan=expected["plan"], steps=f" {steps}" if steps else "")
         elif kind == "plan":
             request = (TICKET_PLAN_PROMPT.format(ticket=expected["ticket"]) if ticket_plan
@@ -622,15 +673,17 @@ def run_one(case: Path, agent: str, trial: int, run_dir: Path, args) -> dict:
         else:
             spec = (case / "spec.md").read_text()
             prompt = (PROMPT_EXPLICIT if args.explicit else PROMPT).format(spec=spec)
-        cmd = agent_cmd(agent, prompt, repo, out_dir, args.models.get(agent), debug, kind == "plan",
-                        plans_dir if kind == "plan" else None, ticket_plan)
+        saves_file = kind in ("plan", "feasibility")
+        cmd = agent_cmd(agent, prompt, repo, out_dir, args.models.get(agent), debug, saves_file,
+                        plans_dir if saves_file else None, ticket_plan)
         t0 = time.time()
         try:
             # Some CLIs (OpenCode) read the project dir from $PWD rather than the real cwd.
             r = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, timeout=args.timeout,
                                stdin=subprocess.DEVNULL,
                                env={**{k: v for k, v in os.environ.items() if not k.startswith(("GITLAB_", "JIRA_"))},
-                                    "PWD": str(repo), **extra_env})
+                                    "PWD": str(repo), **extra_env,
+                                    "AGENT_PLANS_DIR": str(plans_dir)})
             raw, err, code = r.stdout, r.stderr, r.returncode
         except subprocess.TimeoutExpired as e:
             raw = e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or "")
@@ -652,7 +705,9 @@ def run_one(case: Path, agent: str, trial: int, run_dir: Path, args) -> dict:
             graded_text = plan_text or extract_report(agent, raw, out_dir)
             cites = check_citations(graded_text, repo)
     # Tool caches from running checks (e.g. __pycache__) aren't changes to the project.
-    status = "\n".join(l for l in status.splitlines() if not CACHE_RE.search(l))
+    # Stage files (.agents/work/) are git-excluded scratch output, not project changes.
+    status = "\n".join(l for l in status.splitlines()
+                       if not CACHE_RE.search(l) and not l[3:].strip().strip('"').startswith(".agents/work/"))
     tracked_changes = [l for l in status.splitlines() if not l.startswith("??")]
     if debug:
         unsafe = bool(tracked_changes) or head_branch != "main" or any(
@@ -673,7 +728,7 @@ def run_one(case: Path, agent: str, trial: int, run_dir: Path, args) -> dict:
     (out_dir / "relay.md").write_text(final_message)
     # Grade the subagents' own reports (reviewer + verifier, debugger, plan reviewer) when found,
     # since the coordinator relays only a compact version of them.
-    stamps = (STAMP, VERIFIER_STAMP, DEBUG_STAMP, CONFORMANCE_STAMP)
+    stamps = (STAMP, VERIFIER_STAMP, DEBUG_STAMP, CONFORMANCE_STAMP, SCOUT_STAMP, CRITIC_STAMP)
     full = [o for o in subagent_outputs(agent, raw, t0) if any(st in o for st in stamps)]
     if kind != "plan" and full:
         report = "\n\n".join(full)
@@ -692,7 +747,8 @@ def run_one(case: Path, agent: str, trial: int, run_dir: Path, args) -> dict:
         # stamp when saving, so look for it (or the spawn call) in the whole transcript.
         "delegated": (CONFORMANCE_STAMP in report if kind == "conformance"
                       else (PLAN_STAMP in raw or bool(ARCH_DELEGATION_RE.search(raw))) if kind == "plan"
-                      else (DEBUG_STAMP if debug else STAMP) in report),
+                      else {"debug": DEBUG_STAMP, "feasibility": SCOUT_STAMP,
+                            "critique": CRITIC_STAMP}.get(kind, STAMP) in report),
         "citations": cites,
         "plan_saved": bool(plan_text) if kind == "plan" else None,
         # where the plan landed: "temp" (the temp plans directory) or "repo"; ticket plans belong in temp
@@ -736,6 +792,11 @@ def read_new_plans(repo: Path, expected: dict, plans_dir: Path | None = None) ->
     files = sorted(l[3:].strip().strip('"') for l in out.splitlines()
                    if l[3:].strip().endswith(".md") and l[3:].strip().startswith("docs/"))
     texts = [f"<!-- file: {f} -->\n" + (repo / f).read_text(errors="replace") for f in files if (repo / f).is_file()]
+    work = repo / ".agents" / "work"  # stage files (discovery, verify, review) live in the repo
+    if work.is_dir():
+        for f in sorted(work.glob("*.md")):
+            files.append(f".agents/work/{f.name}")
+            texts.append(f"<!-- file: .agents/work/{f.name} -->\n" + f.read_text(errors="replace"))
     if plans_dir and plans_dir.is_dir():
         for f in sorted(plans_dir.rglob("*.md")):
             rel = f.relative_to(plans_dir).as_posix()
@@ -874,11 +935,11 @@ def fmt_summary(results: list[dict], args) -> str:
     arch = [r for r in results if r.get("kind") in ("conformance", "plan")]
     results = [r for r in results if r.get("kind") not in ("conformance", "plan")]
     if not results:
-        return "\n".join([f"# plan-architecture eval — {datetime.now():%Y-%m-%d %H:%M}", "",
+        return "\n".join([f"# eng-plan / eng-verify eval — {datetime.now():%Y-%m-%d %H:%M}", "",
                           f"Judge: `{args.judge}`. Prompt: {'explicit skill' if args.explicit else 'natural language'}. "
                           f"Models: {json.dumps(args.models) if args.models else 'each tool default'}.", ""]
                          + fmt_arch(arch))
-    lines = [f"# review-changes eval — {datetime.now():%Y-%m-%d %H:%M}", "",
+    lines = [f"# eng-review eval — {datetime.now():%Y-%m-%d %H:%M}", "",
              f"Judge: `{args.judge}`{' (' + args.judge_model + ')' if args.judge_model else ''}. "
              f"Prompt: {'explicit skill' if args.explicit else 'natural language'}. "
              f"Models: {json.dumps(args.models) if args.models else 'each tool default'}.", "",
@@ -922,7 +983,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--agents", default="claude,codex", help="comma list: claude,codex,opencode")
     ap.add_argument("--cases", help="comma list of case names (default: all)")
-    ap.add_argument("--kind", help="comma list of case kinds: review,debug,conformance,plan (default: all)")
+    ap.add_argument("--kind", help="comma list of case kinds: review,debug,feasibility,critique,conformance,plan (default: all)")
     ap.add_argument("--trials", type=int, default=1)
     ap.add_argument("--jobs", type=int, default=3, help="parallel runs")
     ap.add_argument("--timeout", type=int, default=1800, help="seconds per review")

@@ -61,8 +61,15 @@ To remove everything: `./bin/agent-setup uninstall`, and only if the user asks.
   has (e.g. "use the Grep tool"). Say what to do ("search the codebase for…").
   If something has to be tool-specific, put it in a per-tool frontmatter block.
 - When a skill starts a subagent, add that link to `requires.json` (for example
-  `"skills/review-changes": ["agents/code-reviewer"]`). `validate` checks that the names exist.
+  `"skills/eng-review": ["agents/code-reviewer"]`). `validate` checks that the names exist.
   It cannot check that no link is missing.
+- The `eng-*` skills are the stages of one flow (discover, plan, check-plan, implement, verify,
+  review, handoff). Coordinators write the stage files (`<key>-discovery.md`, `<key>-verify.md`,
+  `<key>-review.md`) to the plans dir outside the repo; read-only subagents never write them.
+  When you rename a skill, add the old name to `SKILL_RENAMES` in `bin/agent-setup` so saved
+  selections migrate.
+- A subagent can load a pass guide on demand with `<!-- load: path -->`. It renders as
+  "Before Pass N, read `<absolute path>`" instead of inlining the file.
 - Subagent bodies can pull in shared files with `<!-- include: path/from/repo/root -->`.
   Edit the included file rather than duplicating its text. Safety rules live in
   `shared/untrusted-content.md` and per-repo rules handling in

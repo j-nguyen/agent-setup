@@ -23,13 +23,14 @@ them. If you spot any, mention them to the user.
 Run this one plain command, once (no shell variables or `$(...)`; they get refused):
 
 ```sh
-git rev-parse --show-toplevel HEAD; git merge-base HEAD origin/HEAD 2>/dev/null || git merge-base HEAD main 2>/dev/null || git merge-base HEAD master; git status --short; git diff --stat origin/HEAD...HEAD 2>/dev/null || git diff --stat main...HEAD 2>/dev/null || git diff --stat master...HEAD; ls docs/plans .agents/work 2>/dev/null
+git rev-parse --show-toplevel HEAD; git merge-base HEAD origin/HEAD 2>/dev/null || git merge-base HEAD main 2>/dev/null || git merge-base HEAD master; git status --short; git diff --stat origin/HEAD...HEAD 2>/dev/null || git diff --stat main...HEAD 2>/dev/null || git diff --stat master...HEAD; ls docs/plans .agents/work 2>/dev/null; python3 -c "import os,glob; r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); print('plans root:', r); print(*sorted(glob.glob(os.path.join(r, os.path.basename(os.getcwd()), '*.md'))), sep=chr(10))"
 ```
 
 Lines 1-3 are the repo root, HEAD and the merge base (base: `origin/HEAD`, else `main`,
-else `master`); then `git status`, the diff stat and the plan and stage files.
+else `master`); then `git status`, the diff stat, the plan and stage files, and the
+plans root with this repo's ticket plans (eng-plan saves those outside the repo).
 
-- **Plan**: the one the user named; else one in the `ls` output matching the ticket ID,
+- **Plan**: the one the user named; else one in the `ls` or plans-root output matching the ticket ID,
   branch or PR. If several match, ask. If none, say so and offer eng-plan or eng-review.
 - **Target**: what the user gave; else a PR; else uncommitted changes; else the current
   branch against `base` from `mergebase`. If nothing differs, say so and stop.

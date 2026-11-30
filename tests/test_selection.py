@@ -396,6 +396,42 @@ class DoctorStatusTests(SelectionCase):
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("skill eng-discover not linked", r.stdout)
 
+    def fake_psql(self, version: str) -> None:
+        f = self.bin / "psql"
+        f.write_text(f"#!{sys.executable}\nprint('psql (PostgreSQL) {version}')\n")
+        f.chmod(f.stat().st_mode | stat.S_IEXEC)
+
+    def doctor_with(self, only: str):
+        self.ok("select", "--only", only)
+        self.run_cli("sync", path=str(self.bin))
+        return self.run_cli("doctor", path=str(self.bin))
+
+    def test_doctor_fails_when_postgres_is_chosen_without_psql(self):
+        r = self.doctor_with("eng-review,postgres")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FIX  psql not on PATH", r.stdout)
+
+    def test_doctor_fails_on_psql_older_than_12(self):
+        self.fake_psql("11.2")
+        r = self.doctor_with("eng-review,postgres")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("version 12 or newer needed", r.stdout)
+
+    def test_doctor_accepts_psql_12_or_newer(self):
+        self.fake_psql("16.4")
+        r = self.doctor_with("eng-review,postgres")
+        self.assertIn("ok   psql:", r.stdout)
+        self.assertNotIn("FIX", r.stdout)
+
+    def test_doctor_skips_psql_without_postgres(self):
+        r = self.doctor_with("eng-review")
+        self.assertNotIn("psql", r.stdout)
+
+    def test_sign_in_check_lists_only_remote_servers(self):
+        r = self.doctor_with("memory,context7")
+        self.assertIn("claude:context7", r.stdout)
+        self.assertNotIn("claude:memory", r.stdout)
+
     def test_status_lists_unselected_items(self):
         self.ok("select", "--only", "eng-review")
         out = self.ok("status").stdout

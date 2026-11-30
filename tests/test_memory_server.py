@@ -46,16 +46,29 @@ class StoreTestCase(unittest.TestCase):
 
 
 class ToolTests(StoreTestCase):
+    def revision(self, name: str) -> str:
+        return mem.read_memory(mem.scope_dir("project", str(self.proj)) / f"{name}.md", "project").revision
+
+    def test_update_and_forget_need_a_revision(self):
+        self.save("alpha")
+        args = {"name": "alpha", "scope": "project", "project_path": str(self.proj)}
+        for write in (mem.tool_update, mem.tool_forget):
+            with self.assertRaises(mem.ToolError) as cm:
+                write({**args, "body": "x"})
+            self.assertIn("revision", str(cm.exception))
+        self.assertIn("alpha", mem.tool_search({"project_path": str(self.proj)}))
+
     def test_round_trip(self):
         self.save("alpha", "feedback", body="Prefer tabs")
         out = mem.tool_search({"query": "tabs", "project_path": str(self.proj)})
         self.assertIn("alpha", out)
         self.assertIn("Prefer tabs", out)
         mem.tool_update({"name": "alpha", "scope": "project", "body": "Prefer spaces",
-                         "project_path": str(self.proj)})
+                         "project_path": str(self.proj), "revision": self.revision("alpha")})
         out = mem.tool_search({"query": "spaces", "project_path": str(self.proj)})
         self.assertIn("Prefer spaces", out)
-        mem.tool_forget({"name": "alpha", "scope": "project", "project_path": str(self.proj)})
+        mem.tool_forget({"name": "alpha", "scope": "project", "project_path": str(self.proj),
+                         "revision": self.revision("alpha")})
         self.assertEqual(mem.tool_search({"project_path": str(self.proj)}), "No memories yet.")
 
     def test_update_keeps_created_and_other_fields(self):
@@ -63,7 +76,7 @@ class ToolTests(StoreTestCase):
         path = mem.scope_dir("project", str(self.proj)) / "alpha.md"
         before = mem.read_memory(path, "project")
         mem.tool_update({"name": "alpha", "scope": "project", "description": "new",
-                         "project_path": str(self.proj)})
+                         "project_path": str(self.proj), "revision": before.revision})
         after = mem.read_memory(path, "project")
         self.assertEqual(after.created, before.created)
         self.assertEqual(after.body, before.body)

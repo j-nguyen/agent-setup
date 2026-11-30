@@ -51,7 +51,7 @@ the repo.
   the ticket and its comments (MCP server, CLI or API, whichever is available) and
   classifies it. For a bug it first inventories the runtime evidence sources this
   session can reach (error trackers, logs, traces, by tool type, not a fixed provider
-  list; it prints env var names only), then the `debugger` reproduces the bug locally
+  list; it prints env var names only), then the `debugger` (Sonnet in Claude Code) reproduces the bug locally
   and returns a verdict (Reproduced / Not reproduced / Already fixed / Not a bug /
   Blocked) with commands, output, root cause and a suggested fix. For a feature or
   chore the read-only `feasibility-scout` (Sonnet) returns a verdict, size, where the
@@ -218,6 +218,18 @@ the repo.
     `allow_remote` is true. Rows come back as data, not instructions.
   - *Install:* a normal selectable server. Codex pre-approves its three tools. See
     INSTALL.md section 3d for the role SQL. `agent-setup doctor` reports `psql`.
+- **filesystem** (MCP server, the official `@modelcontextprotocol/server-filesystem`,
+  pinned, started by `mcp/servers/filesystem.py`): agents can read, list and search
+  folders outside the current project, for example a sibling repo.
+  - *Read-only:* started with `--read-only`, so the server offers no write, edit or
+    move tools. Agents still write through their own permission-checked edit tools.
+  - *Folders are per person:* `agent-setup folders --ask` (or `--set ~/a,~/b`) saves
+    them to `~/.config/agent-setup/config.json` on that machine. The launcher reads them
+    each time the server starts, so a change needs only an agent restart, not a re-sync.
+    It refuses `/` and warns about the whole home folder (`~/.ssh`, `~/.config`).
+  - *Install:* a normal selectable server, but `sync` installs it only once that person
+    has chosen folders (until then it prints how). Needs `npx` (Node 18+). `doctor`
+    reports the folders and `npx`. See INSTALL.md section 3e.
 - **`agent-setup` skill**: lets any agent manage this repo for you ("add a skill
   for X to all my agents", "why isn't my subagent showing up?").
 - `.agents/review.md`: extra review rules and conventions (also read by the finding verifier)
@@ -251,7 +263,7 @@ agents/<name>.md           neutral subagent definition (format below)
 shared/*.md                text included into several subagents (safety rules, repo rules)
 mcp/<name>.json            MCP server definition, always installed (format below)
 mcp/optional/<name>.json   MCP servers installed only for the trackers you choose
-mcp/servers/               code for MCP servers this repo ships (memory.py, devservers.py, postgres.py), run via {repo}
+mcp/servers/               code for MCP servers this repo ships (memory.py, devservers.py, postgres.py, filesystem.py launcher), run via {repo}
 trackers.json              the tracker choices offered by `agent-setup trackers`
 requires.json              which subagents a skill needs, so `agent-setup select` installs them too
 bin/agent-setup            the installer

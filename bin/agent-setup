@@ -416,6 +416,71 @@ def load_trackers() -> dict:
     return data
 
 
+FS_SETTING = "filesystem_folders"
+
+
+def parse_folders(raw: str) -> list[str]:
+    """Comma-separated folders -> absolute, existing, de-duplicated paths. Raises ValueError."""
+    out: list[str] = []
+    for part in (x.strip() for x in raw.split(",")):
+        if not part:
+            continue
+        p = Path(part).expanduser().resolve()
+        if not p.is_dir():
+            raise ValueError(f"not a folder: {part}")
+        if p == Path(p.anchor):
+            raise ValueError(f"refusing the filesystem root {p}: choose narrower folders")
+        if str(p) not in out:
+            out.append(str(p))
+    return out
+
+
+def filesystem_selected(cfg: dict) -> bool:
+    servers = apply_selection(load_skills(), load_agents(), load_mcp(), cfg)[2]
+    return any(s["name"] == "filesystem" for s in servers)
+
+
+def cmd_folders(args) -> int:
+    """Choose the folders the read-only Filesystem MCP server may read (per machine)."""
+    cfg = load_user_config()
+    current = cfg.get("settings", {}).get(FS_SETTING, [])
+    if args.if_selected and not filesystem_selected(cfg):
+        return 0
+    if args.ask:
+        print("Which folders may agents read through the Filesystem MCP server (read-only)?")
+        print("Comma-separated, e.g. ~/Documents/Projects. Avoid your whole home folder: it")
+        print("includes ~/.ssh and other secrets.")
+        try:
+            raw = input(f"Folders [{', '.join(current) or 'none'}]: ").strip()
+        except EOFError:
+            raw = ""
+        if not raw:
+            args.set = None
+            print(f"  kept: {', '.join(current) or 'none chosen'}")
+        else:
+            args.set = raw
+    if args.set is not None:
+        try:
+            folders = parse_folders(args.set)
+        except ValueError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
+        cfg.setdefault("settings", {})[FS_SETTING] = folders
+        save_user_config(cfg)
+        print(f"Saved to {user_config_file()}: {', '.join(folders) or 'none'}")
+        if home() in map(Path, folders):
+            print("  warning: your whole home folder is readable, including ~/.ssh and ~/.config")
+        if not filesystem_selected(cfg):
+            print("The filesystem server isn't selected: agent-setup select --add filesystem, then agent-setup sync")
+        else:
+            print("First time: run `agent-setup sync` to install it. After that, a change needs only an "
+                  "agent restart.")
+        return 0
+    if not args.ask:
+        print(f"Filesystem MCP folders: {', '.join(current) or 'none chosen (agent-setup folders --ask)'}")
+    return 0
+
+
 def cmd_trackers(args) -> int:
     catalog, cfg = load_trackers(), load_user_config()
     ids = list(catalog)
@@ -554,6 +619,18 @@ def effective_selection(cfg: dict, cat: dict[str, list[str]],
                 notes.append(f"also installs {dep} (needed by {item})")
                 queue.append(dep)
     return eff, notes
+
+
+def gate_unconfigured(servers: list[dict], cfg: dict) -> tuple[list[dict], list[str]]:
+    """Leave out selected servers that need a per-person setting nobody has chosen yet.
+
+    The filesystem server has no safe default folder, so it is installed only once
+    `agent-setup folders` has saved some; until then it would fail at every agent start.
+    """
+    if cfg.get("settings", {}).get(FS_SETTING) or not any(s["name"] == "filesystem" for s in servers):
+        return servers, []
+    return ([s for s in servers if s["name"] != "filesystem"],
+            ["filesystem: not installed until you choose its folders: agent-setup folders --ask, then agent-setup sync"])
 
 
 def new_items(cfg: dict, cat: dict[str, list[str]]) -> dict[str, list[str]]:
@@ -1190,7 +1267,8 @@ def cmd_sync(args) -> int:
     cfg = load_user_config()
     cfg = resolve_new_items(cfg, new_items(cfg, cat), cat, args.dry_run, args.yes)
     skills, agents, servers, eff, notes = apply_selection(skills, agents, servers, cfg, requires)
-    for note in notes:
+    servers, gated = gate_unconfigured(servers, cfg)
+    for note in notes + gated:
         print(note)
     old = load_manifest()
     new = empty_manifest()
@@ -1379,7 +1457,8 @@ def cmd_doctor(_args) -> int:
         return 1
     cat = catalog(skills, agents, servers)
     skills, agents, servers, eff, notes = apply_selection(skills, agents, servers, load_user_config())
-    for note in notes:
+    servers, gated = gate_unconfigured(servers, load_user_config())
+    for note in notes + gated:
         print(f"  info {note}")
     fresh = [f"{k}/{n}" for k, names in new_items(load_user_config(), cat).items() for n in names]
     if fresh:
@@ -1463,6 +1542,16 @@ def cmd_doctor(_args) -> int:
             else:
                 print(f"  ok   psql: {psql} {v or '(version unknown)'}")
 
+    if any(s["name"] == "filesystem" for s in servers):
+        print("Filesystem MCP")
+        folders = load_user_config().get("settings", {}).get(FS_SETTING, [])
+        print(f"  info folders: {', '.join(folders)}")
+        for f in folders:
+            if not Path(f).is_dir():
+                report(False, f"folder missing: {f}", "agent-setup folders --ask")
+        report(bool(shutil.which("npx")), "npx on PATH (the filesystem server runs through npx)",
+               "install Node.js 18 or newer")
+
     print("Ticket trackers")
     cfg = load_user_config()
     if "trackers" not in cfg:
@@ -1524,12 +1613,29 @@ STAGE_WRITE = ("mkdir -p .agents/work && (grep -qxF '.agents/work/' .git/info/ex
 STAGE_WRITE_RE = re.compile(r"`([^`]*cat > \.agents/work/<key>-([a-z-]+)\.md[^`]*)`")
 
 
+# The plans-root lookup, copied into each skill that needs it. Plain python3, because Claude Code
+# refuses commands with shell variables or $(...) when nobody is there to approve them.
+PLANS_LS = ("python3 -c \"import os,glob; r=os.environ.get('AGENT_PLANS_DIR') or "
+            "os.path.expanduser('~/.local/state/agent-plans'); print('plans root:', r); "
+            "print(*sorted(glob.glob(os.path.join(r, os.path.basename(os.getcwd()), '*.md'))), sep=chr(10))\"")
+SHELL_EXPANSION_RE = re.compile(r"\$\((?!\.\.\.\))|\$\{")
+
+
 def validate_stage_writes(skills: list[tuple[str, Path]]) -> None:
+    """Keep copied commands identical, and keep refused shell syntax out of skills."""
     for _, d in skills:
-        for m in STAGE_WRITE_RE.finditer((d / "SKILL.md").read_text(encoding="utf-8")):
+        text = (d / "SKILL.md").read_text(encoding="utf-8")
+        for m in STAGE_WRITE_RE.finditer(text):
             if m.group(1) != STAGE_WRITE.format(stage=m.group(2)):
                 raise ValueError(f"{d / 'SKILL.md'}: stage-file command for {m.group(2)!r} differs from "
                                  f"STAGE_WRITE in bin/agent-setup; use exactly: {STAGE_WRITE.format(stage=m.group(2))}")
+        for n, line in enumerate(text.splitlines(), 1):
+            if "AGENT_PLANS_DIR" in line and PLANS_LS not in line:
+                raise ValueError(f"{d / 'SKILL.md'}:{n}: plans-root lookup differs from PLANS_LS in "
+                                 f"bin/agent-setup; use exactly: {PLANS_LS}")
+            if SHELL_EXPANSION_RE.search(line):
+                raise ValueError(f"{d / 'SKILL.md'}:{n}: `$(...)` or `${{...}}` in a command gets refused "
+                                 "when nobody can approve it; use a plain command")
 
 
 def cmd_validate(_args) -> int:
@@ -1634,6 +1740,11 @@ def main() -> int:
     tr.add_argument("--set", metavar="LIST", help="e.g. github,jira  (or 'none')")
     tr.add_argument("--gitlab-host", help="self-managed GitLab host, e.g. gitlab.example.com")
     tr.set_defaults(fn=cmd_trackers)
+    fo = sub.add_parser("folders", help="choose the folders the read-only Filesystem MCP server may read")
+    fo.add_argument("--ask", action="store_true", help="choose interactively")
+    fo.add_argument("--set", metavar="LIST", help="comma-separated folders, e.g. ~/Documents/Projects")
+    fo.add_argument("--if-selected", action="store_true", help="do nothing unless the filesystem server is selected")
+    fo.set_defaults(fn=cmd_folders)
     se = sub.add_parser("select", help="choose which skills, subagents and MCP servers to install")
     grp = se.add_mutually_exclusive_group()
     grp.add_argument("--ask", action="store_true", help="choose from a checklist")

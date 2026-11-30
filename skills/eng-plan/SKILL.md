@@ -29,7 +29,7 @@ or `.agents/rules.md` says where plans go, use that.
 
 **Plans from a ticket** are working documents: the ticket stays the durable record.
 Save them outside the repo as `<plans root>/<repo>/<ticket-id>-<slug>.md`. Get
-`<plans root>` by running `echo "${AGENT_PLANS_DIR:-$HOME/.local/state/agent-plans}"` and
+`<plans root>` by running `python3 -c "import os,glob; r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); print('plans root:', r); print(*sorted(glob.glob(os.path.join(r, os.path.basename(os.getcwd()), '*.md'))), sep=chr(10))"` (its first line) and
 use the absolute path it prints; don't write a `~` path. `<repo>` is the repository's
 directory name and the ticket ID is lowercase (`proj-123-bulk-export.md`). The key for
 the other stage files is the lowercase ticket ID, else a kebab-case slug of the ticket

@@ -20,8 +20,8 @@ tool's global config. **Never hand-edit the installed copies** (in `~/.claude`,
 This skill lives inside that repo, so its directory is a symlink into it. Resolve the real path:
 
 ```sh
-repo=$(cd "$(dirname "$(realpath <path to this SKILL.md>)")/../.." && pwd)
-"$repo/bin/agent-setup" status
+realpath <path to this SKILL.md>
+<that path without /skills/agent-setup/SKILL.md>/bin/agent-setup status
 ```
 
 If `agent-setup` is on PATH, `agent-setup status` prints the source path too.

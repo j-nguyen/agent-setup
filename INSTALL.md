@@ -244,6 +244,30 @@ reach: SECURITY DEFINER functions owned by a role that can write, the `dblink` a
 `set_config('statement_timeout', ...)` inside a query (the server kills `psql`, but the
 backend may keep running). Keep the dev database free of those, or do not use this server.
 
+## 3e. Filesystem (read-only, optional)
+
+A `filesystem` MCP server lets agents read folders outside the project they are in, such
+as a sibling repo. It runs the official `@modelcontextprotocol/server-filesystem` (pinned
+version) with `--read-only`, so it has no tools that write, edit or move files.
+
+Each person picks their own folders. They live in `~/.config/agent-setup/config.json`,
+never in this repo:
+
+```sh
+agent-setup folders --ask                # or: agent-setup folders --set ~/Documents/Projects
+agent-setup sync                         # installs it now that it has folders
+```
+
+It is selected like any other server (`agent-setup select --remove filesystem` drops it),
+but `sync` installs it only once folders are chosen; until then it prints how.
+`./install.sh` asks for the folders when the server is selected, or takes
+`--folders=~/Documents/Projects`. Choose narrow folders: `/` is refused, and the whole home
+folder gets a warning because it includes `~/.ssh` and `~/.config`. To change the folders
+later, run `agent-setup folders --ask` again and restart open agent sessions; no re-sync
+is needed. A saved selection made before this server existed skips it until you run
+`agent-setup select --add filesystem`. It needs `npx` (Node 18+). `agent-setup doctor` reports both. Codex
+pre-approves its tools, because they only read.
+
 ## 4. Verify
 
 ```sh

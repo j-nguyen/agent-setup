@@ -73,16 +73,17 @@ TOOLS = [
                    "description": "Defaults to global for type user, else project."},
          "project_path": PROJECT_PATH_PROP}}},
     {"name": "update",
-     "description": "Change fields of an existing memory. Omitted fields keep their value.",
-     "inputSchema": {"type": "object", "required": ["name", "scope"], "properties": {
+     "description": "Change fields of an existing memory. Omitted fields keep their value. "
+                    "Pass the revision from `get`.",
+     "inputSchema": {"type": "object", "required": ["name", "scope", "revision"], "properties": {
          **NOTE_KEY_PROPS,
          "description": {"type": "string"},
          "type": {"type": "string", "enum": list(TYPES)},
          "body": {"type": "string"},
          "revision": REVISION_PROP}}},
     {"name": "forget",
-     "description": "Delete a memory.",
-     "inputSchema": {"type": "object", "required": ["name", "scope"],
+     "description": "Delete a memory. Pass the revision from `get`.",
+     "inputSchema": {"type": "object", "required": ["name", "scope", "revision"],
                      "properties": {**NOTE_KEY_PROPS, "revision": REVISION_PROP}}},
 ]
 
@@ -371,7 +372,10 @@ def existing_note(path: Path, scope: str) -> Memory:
 
 
 def check_revision(memory: Memory, revision) -> None:
-    if revision is not None and _check_text(revision, "revision") != memory.revision:
+    # Required, so an agent that skipped `get` can't overwrite another agent's newer edit.
+    if revision is None:
+        raise ToolError(f"pass the revision of {memory.name}: call get first and review the note.")
+    if _check_text(revision, "revision") != memory.revision:
         raise ToolError(f"{memory.name} changed since it was read. Call get and review the note before retrying.")
 
 
@@ -421,8 +425,7 @@ def tool_forget(args: dict) -> str:
     scope = _check_scope(args.get("scope"))
     path = _path_for(name, scope, args.get("project_path"))
     with note_lock(path):
-        if args.get("revision") is not None:
-            check_revision(existing_note(path, scope), args["revision"])
+        check_revision(existing_note(path, scope), args.get("revision"))
         try:
             path.unlink()
         except FileNotFoundError as e:

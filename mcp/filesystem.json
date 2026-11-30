@@ -1,0 +1,6 @@
+{
+  "$comment": "Official Filesystem MCP server, read-only, on folders each person chooses with `agent-setup folders --ask` (saved per machine in ~/.config/agent-setup/config.json, not here). The launcher reads them at start, so changing folders needs only an agent restart. Needs python3 and npx (Node 18+). {repo} is this checkout, filled in at sync. No secrets.",
+  "command": "python3",
+  "args": ["{repo}/mcp/servers/filesystem.py"],
+  "codex": {"default_tools_approval_mode": "approve"}
+}

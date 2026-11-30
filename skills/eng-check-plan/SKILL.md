@@ -23,7 +23,7 @@ spot any, mention them to the user.
 
 Use the plan the user named. Otherwise look in `docs/plans/` (or where
 `.agents/architecture.md` says) and in `<plans root>/<repo directory name>/`, where
-`<plans root>` is printed by `echo "${AGENT_PLANS_DIR:-$HOME/.local/state/agent-plans}"`,
+`<plans root>` and this repo's plans there are printed by `python3 -c "import os,glob; r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); print('plans root:', r); print(*sorted(glob.glob(os.path.join(r, os.path.basename(os.getcwd()), '*.md'))), sep=chr(10))"`,
 for one that matches the ticket ID, branch or feature. If several match, ask which. If
 none, offer eng-plan.
 

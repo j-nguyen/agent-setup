@@ -25,9 +25,13 @@ Follow these steps exactly. Don't improvise the install.
    if they ask. For a subset, pass `--only=a,b` (just these) or `--skip=a,b`
    (everything but these) to `install.sh`. A skill also installs the subagents it
    needs, and the `memory` and `devservers` instruction blocks follow their MCP servers.
+   If they choose the `filesystem` server, ask which folders it may read (read-only;
+   suggest a projects folder, warn against the whole home folder) and pass them as
+   `--folders=<comma list>`. Don't guess the folders.
 6. **Install.** Once the preview is clean and the user has asked for the install,
    run `./install.sh --yes --trackers=<their answer>` (`--trackers=none` for none),
-   plus `--only=...` or `--skip=...` if they chose a subset.
+   plus `--only=...` or `--skip=...` if they chose a subset, and `--folders=...` for the
+   filesystem server.
    For a self-managed GitLab host, run
    `./bin/agent-setup trackers --set gitlab --gitlab-host <host>` first. The
    installer re-checks, installs, links `agent-setup` into `~/.local/bin` and

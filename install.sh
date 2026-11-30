@@ -8,6 +8,7 @@
 #                                         (github, jira, gitlab, linear, or none)
 #   ./install.sh --only=eng-review,memory   install only these items (and what they need)
 #   ./install.sh --skip=record-feature          install everything except these items
+#   ./install.sh --folders=~/Documents/Projects   folders the read-only filesystem MCP may read
 set -eu
 
 REPO=$(cd "$(dirname "$0")" && pwd)
@@ -17,6 +18,7 @@ LINK=1
 TRACKERS=""
 ONLY=""
 SKIP=""
+FOLDERS=""
 for arg in "$@"; do
   case "$arg" in
     -y|--yes) YES=1 ;;
@@ -27,6 +29,8 @@ for arg in "$@"; do
     --only) echo "use --only=eng-review,memory (with =)" >&2; exit 2 ;;
     --skip=*) SKIP="${arg#--skip=}" ;;
     --skip) echo "use --skip=record-feature (with =)" >&2; exit 2 ;;
+    --folders=*) FOLDERS="${arg#--folders=}" ;;
+    --folders) echo "use --folders=~/Documents/Projects (with =)" >&2; exit 2 ;;
     -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
@@ -68,6 +72,15 @@ elif [ "$YES" -ne 1 ] && [ -t 0 ]; then
   "$BIN" select --ask
 else
   echo "  keeping your saved choice, or everything if there is none. Change it later with: agent-setup select --ask"
+fi
+
+if [ -n "$FOLDERS" ]; then
+  say "Filesystem folders"
+  "$BIN" folders --set "$FOLDERS"
+elif [ "$YES" -ne 1 ] && [ -t 0 ]; then
+  "$BIN" folders --ask --if-selected
+else
+  "$BIN" folders --if-selected
 fi
 
 say "Preview (nothing is changed yet)"

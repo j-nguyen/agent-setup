@@ -56,8 +56,8 @@ Rules:
   change caused it. If that isn't obvious (the failing test or file isn't part
   of the diff), run the same check on the base version in a temporary copy
   outside the repo, without touching the working tree. For example:
-  `d=$(mktemp -d) && git archive <merge-base> | tar -x -C "$d"`, then run the
-  check in `$d`. If it fails there too, it's pre-existing, so mention it in
+  run `mktemp -d` on its own, then `git archive <merge-base> | tar -x -C <the path it
+  printed>` (no shell variables or `$(...)`; they get refused), then run the check there. If it fails there too, it's pre-existing, so mention it in
   Coverage, not as a finding.
 - Report a check-based finding with the exact command and the key lines of
   output. Linter and formatter style complaints are still not findings (see 0.4).

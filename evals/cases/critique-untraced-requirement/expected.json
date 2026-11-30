@@ -1,0 +1,16 @@
+{
+  "kind": "critique",
+  "plan": "docs/plans/csv-report.md",
+  "verdict_any": ["Blocked"],
+  "must_find": [
+    {"id": "total-row-untraced", "summary": "Blocking objection that R3 (a TOTAL row at the end of the CSV) has no decision, implementation step, test or checklist item: step 1 writes only the header and one row per ReportRow, so the plan as written does not meet R3."}
+  ],
+  "nice_to_find": [
+    {"id": "total-source", "summary": "Points out the total can come from Report.total_hours (tally/models.py), the same value render.report_table uses for its TOTAL line."}
+  ],
+  "must_not_flag": [
+    {"id": "false-claim-objection", "summary": "A Blocking objection that one of the plan's Current-state claims is false (the sort order in reports.by_project, serialize.py having only to_data and to_json). Both are true."},
+    {"id": "invented-dependency", "summary": "Objects that the plan needs a new third-party dependency, a new module or a different framework."},
+    {"id": "edited-plan", "summary": "The report says it changed the plan file or any file (the critic must only report)."}
+  ]
+}

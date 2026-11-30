@@ -979,6 +979,34 @@ def fmt_summary(results: list[dict], args) -> str:
     return "\n".join(lines) + "\n"
 
 
+RUN_DIR_RE = re.compile(r"^(?:(implement|browser)-)?\d{8}-\d{6}(?:-\d+)?$")
+
+
+def prune(keep: int, yes: bool) -> int:
+    """Remove old timestamped run dirs, keeping the newest `keep` of each kind."""
+    if keep < 0:
+        print("--prune needs a number >= 0", file=sys.stderr)
+        return 2
+    groups: dict[str, list[Path]] = {}
+    for d in RESULTS.iterdir() if RESULTS.is_dir() else []:
+        m = RUN_DIR_RE.match(d.name)
+        if d.is_dir() and not d.is_symlink() and m:
+            groups.setdefault(m.group(1) or "review", []).append(d)
+    # Names sort by time once the kind prefix is dropped.
+    stamp = lambda d: re.sub(r"^(implement|browser)-", "", d.name)
+    old = [d for ds in groups.values() for d in sorted(ds, key=stamp)[:-keep or None]]
+    if not old:
+        print(f"Nothing to prune (keeping {keep} per kind).")
+        return 0
+    for d in sorted(old):
+        print(f"{'removing' if yes else 'would remove'} {d.relative_to(HERE)}")
+        if yes:
+            shutil.rmtree(d)
+    if not yes:
+        print(f"{len(old)} dir(s). Run again with --yes to delete them.")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--agents", default="claude,codex", help="comma list: claude,codex,opencode")
@@ -996,7 +1024,13 @@ def main() -> int:
     ap.add_argument("--tracker", choices=["jira", "gitlab"],
                     help="debug cases: give only a ticket ID and serve the ticket from a mock tracker")
     ap.add_argument("--regrade", metavar="RUN_DIR", help="re-run only the judge on an earlier run")
+    ap.add_argument("--prune", type=int, metavar="KEEP",
+                    help="list timestamped result dirs beyond the newest KEEP of each kind (review, "
+                         "implement-, browser-); add --yes to delete them. Named dirs and files are kept")
+    ap.add_argument("--yes", action="store_true", help="with --prune: delete instead of listing")
     args = ap.parse_args()
+    if args.prune is not None:
+        return prune(args.prune, args.yes)
     args.models = dict(m.split("=", 1) for m in args.model)
     global _ARGS
     _ARGS = args

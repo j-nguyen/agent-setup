@@ -6,6 +6,7 @@ description: >
   verdict, root cause and fix. Adds files only. Used by eng-discover, eng-verify.
 access: edit
 claude:
+  model: sonnet
   tools: Read, Grep, Glob, Bash, Write, mcp__codegraph__codegraph_explore
 codex:
   model_reasoning_effort: high

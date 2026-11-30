@@ -109,8 +109,7 @@ Retry once. If it fails again, or subagents aren't available, do the work yourse
 Read `references/discovery-format.md` once, only now, and write `.agents/work/<key>-discovery.md` with
 `mkdir -p .agents/work && (grep -qxF '.agents/work/' .git/info/exclude 2>/dev/null || echo '.agents/work/' >> .git/info/exclude) && cat > .agents/work/<key>-discovery.md <<'EOF'` … `EOF`
 (plain: no variables; it creates the folder, keeps it out of git and writes the file in
-one call)
-in one call, as it shows. Don't read the file back or rewrite it. Tell the user its path.
+one call, as it shows). Don't read the file back or rewrite it. Tell the user its path.
 
 - **Relay a compact version**: the verdict line copied exactly; the claim in one line;
   for a bug the root cause (`file:line`), the repro command and key output (or the

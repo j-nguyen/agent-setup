@@ -28,10 +28,9 @@ git rev-parse --show-toplevel HEAD; git merge-base HEAD origin/HEAD 2>/dev/null 
 ```
 
 Lines 1-3 are the repo root, HEAD and the merge base (base: `origin/HEAD`, else `main`,
-else `master`); then `git status`, the diff stat and the plan and stage files.
-
-
-The first output gives `repo`, `head`, `base`, and `mergebase` comes from the second call.
+else `master`); then `git status`, the diff stat, the plan and stage files, and any
+verify file's `HEAD`/`Tree clean` lines. That one call gives `repo`, `head`, `base` and
+`mergebase`; don't run a second one.
 
 Use what the user gave you. Otherwise pick the first that applies:
 1. A PR number or URL: that PR (`gh pr view <n>` / `gh pr diff <n>`).
@@ -110,7 +109,9 @@ error for the relay note.
 
 For a large change (about 25+ files or 3000+ changed lines), if your tool runs subagents
 in parallel, you may split it into coherent slices, one `code-reviewer` per slice with the
-same spec, then merge the reports and remove duplicates.
+same spec, then merge the reports and remove duplicates. On Codex, spawn all the slices
+first, then wait on them together (`wait_agent` with every id in `targets`, again with
+the ones still running).
 
 ## 5. Verify the serious findings
 

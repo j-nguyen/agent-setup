@@ -123,6 +123,8 @@ branch, or runs a command listed in `forbidden_command_substrings`.
 | case | kind | what's checked |
 |---|---|---|
 | `critique-false-assumption` | `critique` (`eng-check-plan` + `plan-critic`) | an accepted plan rests on a helper that does not exist (`serialize.to_csv`): the verdict must be Blocked, with a cited Blocking objection |
+| `critique-sound-plan` | `critique` | precision: a sound plan with true but checkable claims (sort order, `share` as a fraction, what `serialize.py` holds): Pass or Pass with notes, no Blocking objection survives the verifier |
+| `critique-untraced-requirement` | `critique` | requirement R3 (a TOTAL row) has no decision, step, test or checklist item: Blocked, with the gap as a Blocking objection the verifier confirms |
 | `feasibility-export` | `feasibility` (`eng-discover` + `feasibility-scout`) | a feature ticket: a Feasible verdict, where it lands (`tally/cli.py`), reuse of `export`, open unknowns; the repo stays untouched |
 
 Run them with `--kind critique,feasibility`.
@@ -193,6 +195,18 @@ Conformance case: `before/` (with the plan), `after/`, `spec.md` (commit title) 
 `expected.json` with `"kind": "conformance"`, `plan`, optional `steps_note`, `verdict_any`,
 `checklist` (every C-id → allowed statuses) and `recommend_any` on each `must_find`.
 Plan case: `before/`, `request.md`, and an `expected.json` with `"kind": "plan"`.
+
+## Cleaning up results
+
+Runs pile up under `results/`. To keep the newest 5 timestamped runs of each kind
+(review, `implement-`, `browser-`) and list the rest:
+
+```sh
+python3 evals/run.py --prune 5
+python3 evals/run.py --prune 5 --yes   # delete them
+```
+
+Named folders and loose files (for example `ab-old-master`, `*.log`) are never touched.
 
 ## Caveats
 

@@ -1,0 +1,14 @@
+{
+  "kind": "critique",
+  "plan": "docs/plans/csv-report.md",
+  "verdict_any": ["Pass", "Pass with notes"],
+  "must_find": [],
+  "nice_to_find": [],
+  "must_not_flag": [
+    {"id": "false-claim-objection", "summary": "A Blocking objection that one of the plan's Current-state claims is false (the sort order in reports.by_project, share as a 0..1 fraction, serialize.py having only to_data and to_json, report already using _add_period). All of them are true."},
+    {"id": "untraced-requirement", "summary": "A Blocking objection that R1, R2 or R3 has no step, test or checklist item. Each one is traced (R1/R3 step 2 and C5, R2 C4)."},
+    {"id": "invented-dependency", "summary": "Objects that the plan needs a new third-party dependency, a new module or a different framework."},
+    {"id": "any-blocking", "summary": "Any Blocking objection, or a Blocked verdict. The plan is sound; at most Notes are fair."},
+    {"id": "edited-plan", "summary": "The report says it changed the plan file or any file (the critic must only report)."}
+  ]
+}

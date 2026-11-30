@@ -4,7 +4,7 @@ description: >
   Plan a change before building it: "plan this feature", "how should we build X?",
   "design / architect X", "write a design doc / tech spec / RFC", "update the plan",
   "plan out PROJ-123". Fetches the ticket, delegates to the `architect` subagent, which
-  writes decisions, steps, risks and a conformance checklist, then offers eng-check-plan.
+  writes decisions, steps, risks and a conformance checklist, then checks the accepted plan with eng-check-plan.
   Use even for small changes.
 ---
 
@@ -134,8 +134,12 @@ For a revision the file exists, so skip this.
 - **Only an explicit approval accepts the plan** ("accept", "approve", "looks good, build
   it", "implement it"). Feedback or a question is a revision. On approval set
   `**Status:** Accepted`. Only you set the status, never the architect.
-- Then offer eng-check-plan, which critiques the plan on a strong model and records the
-  pass that eng-implement requires. Don't implement inline here.
+- **Then check it in the same turn.** Right after you set Accepted, follow the
+  eng-check-plan skill (`../eng-check-plan/SKILL.md`) for this plan (it critiques the plan on a strong model and records
+  the pass eng-implement requires): tell the user in one line and start `plan-critic`
+  with the plan path you already have; don't gather again. Skip this only if the user
+  said not to check it ("skip the check", "don't critique it"), and then offer it
+  instead. Don't critique drafts, only the accepted plan. Don't implement inline here.
 
 ## Delegate
 

@@ -1446,7 +1446,9 @@ def cmd_doctor(_args) -> int:
         print("Postgres")
         psql = shutil.which("psql")
         if not psql:
-            print("  info psql not on PATH (the postgres MCP server needs psql 12 or newer)")
+            report(False, "psql not on PATH (the postgres MCP server runs every query through psql 12+)",
+                   "install the PostgreSQL client (e.g. `dnf install postgresql`, `apt install postgresql-client`,"
+                   " `brew install libpq`), or drop the server with `agent-setup select --remove postgres`")
         else:
             try:
                 v = subprocess.run([psql, "--version"], capture_output=True, text=True, timeout=10,
@@ -1455,8 +1457,11 @@ def cmd_doctor(_args) -> int:
                 v = ""
             m = re.search(r"(\d+)", v)
             major = int(m.group(1)) if m else 0
-            note = "" if major >= 12 else "  (version 12 or newer needed for --csv)" if major else "  (version unknown)"
-            print(f"  info psql: {psql} {v or ''}{note}")
+            if major and major < 12:
+                report(False, f"psql: {psql} {v} (version 12 or newer needed for --csv)",
+                       "install a PostgreSQL 12+ client")
+            else:
+                print(f"  ok   psql: {psql} {v or '(version unknown)'}")
 
     print("Ticket trackers")
     cfg = load_user_config()
@@ -1482,9 +1487,11 @@ def cmd_doctor(_args) -> int:
         if t.get("mcp"):
             print(f"  ok   {t['label']}: via MCP server `{t['mcp']}` (sign-in status below)")
 
-    if servers:
+    # Only remote (url) servers can need a sign-in; local stdio servers never do.
+    remote = [s for s in servers if "url" in s["spec"]]
+    if remote:
         print("MCP sign-in (servers that use OAuth need a one-time login per tool)")
-        for s in servers:
+        for s in remote:
             if found["claude"]:
                 r = subprocess.run(["claude", "mcp", "get", s["name"]], capture_output=True, text=True,
                                    timeout=60, stdin=subprocess.DEVNULL)
@@ -1501,7 +1508,8 @@ def cmd_doctor(_args) -> int:
                     else ("not logged in" if line else "unknown")
                 print(f"  {'ok  ' if auth == 'logged in' else 'info'} codex:{s['name']}: {auth}"
                       + ("" if auth == "logged in" else f"\n         -> run `codex mcp login {s['name']}` if it needs OAuth"))
-            if found["opencode"]:
+            oauth_off = (s["spec"].get("opencode") or {}).get("oauth") is False or "bearer_token_env" in s["spec"]
+            if found["opencode"] and not oauth_off:
                 print(f"  info opencode:{s['name']}: check with `opencode mcp list`; "
                       f"sign in with `opencode mcp auth {s['name']}`")
 
@@ -1509,8 +1517,24 @@ def cmd_doctor(_args) -> int:
     return 1 if problems else 0
 
 
+# Skills are symlinked as-is (no includes), so the stage-file write command is copied into
+# each skill that writes one. validate keeps every copy identical to this one.
+STAGE_WRITE = ("mkdir -p .agents/work && (grep -qxF '.agents/work/' .git/info/exclude 2>/dev/null"
+               " || echo '.agents/work/' >> .git/info/exclude) && cat > .agents/work/<key>-{stage}.md <<'EOF'")
+STAGE_WRITE_RE = re.compile(r"`([^`]*cat > \.agents/work/<key>-([a-z-]+)\.md[^`]*)`")
+
+
+def validate_stage_writes(skills: list[tuple[str, Path]]) -> None:
+    for _, d in skills:
+        for m in STAGE_WRITE_RE.finditer((d / "SKILL.md").read_text(encoding="utf-8")):
+            if m.group(1) != STAGE_WRITE.format(stage=m.group(2)):
+                raise ValueError(f"{d / 'SKILL.md'}: stage-file command for {m.group(2)!r} differs from "
+                                 f"STAGE_WRITE in bin/agent-setup; use exactly: {STAGE_WRITE.format(stage=m.group(2))}")
+
+
 def cmd_validate(_args) -> int:
     skills, agents, servers = load_skills(), load_agents(), load_mcp()
+    validate_stage_writes(skills)
     validate_requires(load_requires(), catalog(skills, agents, servers))
     # Also check every optional tracker server, chosen or not, with its default settings.
     for tid, t in load_trackers().items():

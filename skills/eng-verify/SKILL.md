@@ -29,7 +29,6 @@ git rev-parse --show-toplevel HEAD; git merge-base HEAD origin/HEAD 2>/dev/null 
 Lines 1-3 are the repo root, HEAD and the merge base (base: `origin/HEAD`, else `main`,
 else `master`); then `git status`, the diff stat and the plan and stage files.
 
-
 - **Plan**: the one the user named; else one in the `ls` output matching the ticket ID,
   branch or PR. If several match, ask. If none, say so and offer eng-plan or eng-review.
 - **Target**: what the user gave; else a PR; else uncommitted changes; else the current
@@ -75,8 +74,10 @@ Return the report in the format from your instructions.
 Don't run them in sequence. Don't open `references/` unless you do the work yourself.
 
 - **Claude Code**: Agent/Task tool with `subagent_type` set to the agent name.
-- **Codex**: spawn that role with `fork_turns: "none"` and the brief as its only input;
-  run in the foreground with `wait_agent` (timeout 600000 ms), again on timeout.
+- **Codex**: spawn every role first, each with `fork_turns: "none"` and its brief as the
+  only input, then call `wait_agent` once with all their ids in `targets` (timeout
+  600000 ms). It returns when one finishes; call it again with the ids still running
+  until all are done. Don't wait on one before spawning the next.
 - **OpenCode**: the task tool with the agent (or `@name`).
 - **Only if subagents aren't available**: follow `references/conformance.md`, including
   its checks step, yourself and say so.

@@ -1,7 +1,7 @@
 {
   "$comment": "Items an item needs. A selected skill also installs the subagents it starts. Keys and values are kind/name, for example skills/eng-review and agents/code-reviewer. Add a line here when a skill starts a new subagent.",
   "skills/eng-check-plan": ["agents/plan-critic", "agents/finding-verifier"],
-  "skills/eng-discover": ["agents/debugger", "agents/feasibility-scout"],
+  "skills/eng-discover": ["agents/log-investigator", "agents/debugger", "agents/feasibility-scout"],
   "skills/eng-implement": ["agents/implementer", "skills/eng-check-plan"],
   "skills/eng-plan": ["agents/architect", "skills/eng-discover", "skills/eng-check-plan"],
   "skills/eng-review": ["agents/code-reviewer", "agents/finding-verifier"],

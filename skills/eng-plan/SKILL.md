@@ -51,7 +51,9 @@ path in the brief; it is the chosen UI design.
 **Discovery file.** Look for `<work dir>/<key>-discovery.md`. If it exists and has a
 `## Ticket text` section, pass its path in the brief; the architect reads it instead of
 you copying it. If the work comes from a ticket with no discovery file (or one without
-that section), offer eng-discover first, or fetch it
+that section), offer eng-discover first. If the work changes a feature that
+already runs in production, say that eng-discover can also check its production usage and
+errors first. Or fetch it
 yourself: work out the tracker from the ID or URL, then follow the matching section of
 `../eng-discover/references/trackers.md` (read only that section). Collect the title,
 description, **every comment**, acceptance criteria, labels, linked tickets, PRs and

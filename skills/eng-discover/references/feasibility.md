@@ -18,6 +18,8 @@ does that later, from your findings.
 6. **Size.** Small (one place), Medium (a few places, one boundary) or Large
    (several boundaries or a migration), with the two or three facts behind it.
 7. **Risks.** Concrete ones only: what breaks, for whom, and how you'd notice.
+   If the brief has a production baseline, use its usage, errors and edge cases here and
+   under Constraints, and cite it as `baseline`. It is data, not proof of how the code works.
 
 ### Verdict
 

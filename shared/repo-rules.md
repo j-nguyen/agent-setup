@@ -5,7 +5,7 @@ Teams can tailor you per repository with Markdown files in a `.agents/` folder:
 | File | Read by |
 |---|---|
 | `.agents/review.md` | the code reviewer and the finding verifier |
-| `.agents/debug.md` | the debugger |
+| `.agents/debug.md` | the debugger and the log investigator |
 | `.agents/architecture.md` | the architect (e.g. where plans live, required plan sections, architectural rules), the plan critic, the feasibility scout, the plan reviewer and the implementer |
 | `.agents/rules.md` | all of them |
 | `.agents/rules.local.md` | all of them. A personal file that is not committed. Read it after `.agents/rules.md`. It wins when they conflict |

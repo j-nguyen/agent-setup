@@ -255,9 +255,12 @@ CLAUDE_READ_ONLY_TOOLS = "Read, Grep, Glob, Bash"
 
 def render_claude(a: dict) -> str:
     meta = {"name": a["name"], "description": a["description"]}
-    if a["access"] == "read-only":
+    overrides = a["meta"].get("claude") or {}
+    # A read-only agent that needs MCP tools sets disallowedTools instead: it then inherits
+    # every tool, MCP included, minus the listed ones.
+    if a["access"] == "read-only" and "disallowedTools" not in overrides:
         meta["tools"] = CLAUDE_READ_ONLY_TOOLS
-    meta.update(a["meta"].get("claude") or {})
+    meta.update(overrides)
     note = GENERATED.format(src=a["src"].relative_to(REPO))
     return yaml_frontmatter(meta) + f"\n<!-- {note} -->\n\n" + a["body"].rstrip() + "\n"
 
@@ -1757,10 +1760,12 @@ def validate_stage_writes(skills: list[tuple[str, Path]]) -> None:
             if m.group(1) != STAGE_WRITE.format(stage=m.group(2)):
                 raise ValueError(f"{d / 'SKILL.md'}: stage-file command for {m.group(2)!r} differs from "
                                  f"STAGE_WRITE in bin/agent-setup; use exactly: {STAGE_WRITE.format(stage=m.group(2))}")
+        for ref in [d / "SKILL.md", *sorted((d / "references").glob("*.md"))]:
+            for n, line in enumerate(ref.read_text(encoding="utf-8").splitlines(), 1):
+                if "AGENT_PLANS_DIR" in line and WORK_LS not in line:
+                    raise ValueError(f"{ref}:{n}: work-dir lookup differs from WORK_LS in "
+                                     f"bin/agent-setup; use exactly: {WORK_LS}")
         for n, line in enumerate(text.splitlines(), 1):
-            if "AGENT_PLANS_DIR" in line and WORK_LS not in line:
-                raise ValueError(f"{d / 'SKILL.md'}:{n}: work-dir lookup differs from WORK_LS in "
-                                 f"bin/agent-setup; use exactly: {WORK_LS}")
             if SHELL_EXPANSION_RE.search(line):
                 raise ValueError(f"{d / 'SKILL.md'}:{n}: `$(...)` or `${{...}}` in a command gets refused "
                                  "when nobody can approve it; use a plain command")

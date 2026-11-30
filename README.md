@@ -32,6 +32,8 @@ agent-setup validate               # check sources
 agent-setup sync --dry-run         # preview
 agent-setup sync                   # install / update / prune (-y never asks about new items)
 agent-setup uninstall              # remove everything it installed
+agent-setup prune --dry-run        # list plan files and devservers logs of removed worktrees
+agent-setup prune                  # move them to the work dir's .trash (deleted after 7 days)
 agent-setup new skill|agent|mcp <name>   # scaffold a new source file
 ```
 

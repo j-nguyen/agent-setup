@@ -1852,6 +1852,152 @@ def cmd_new(args) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------- #
+# prune: move files of finished work into the work dir's .trash, and empty old trash.
+# A ticket counts as finished when no current worktree has its key. A plan file of a
+# finished ticket stays while it changed in the last KEEP_DAYS, because a ticket that has
+# not started yet has no worktree either.
+# --------------------------------------------------------------------------- #
+TICKET_RE = re.compile(r"^([a-z]+-\d+)(?=[-.]|$)", re.IGNORECASE)
+WT_HASH_RE = re.compile(r"-([0-9a-f]{8})(?:__|\.json$)")
+KEEP_DAYS = 7
+TRASH_DAYS = 7
+TRASH_STAMP = "%Y%m%d-%H%M%S"
+DAY = 86400
+
+
+def devservers_root() -> Path:
+    """Same rule as state_root() in mcp/servers/devservers.py."""
+    explicit = os.environ.get("DEVSERVERS_DIR")
+    if explicit:
+        return Path(explicit).expanduser()
+    xdg = os.environ.get("XDG_STATE_HOME")
+    return (Path(xdg).expanduser() if xdg else home() / ".local" / "state") / "devservers"
+
+
+def git_worktrees(repo: Path) -> tuple[Path, list[str], list[str]]:
+    """The main checkout, plus the paths and branch names of the worktrees whose folder exists."""
+    import subprocess
+
+    def git(*a: str) -> str:
+        try:
+            r = subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, timeout=30,
+                               stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError) as e:
+            raise ValueError(f"could not run git: {e}") from e
+        if r.returncode != 0:
+            raise ValueError(f"{repo} is not a git repository")
+        return r.stdout
+
+    root = Path(os.path.realpath(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip())).parent
+    paths, branches = [], []
+    for block in git("worktree", "list", "--porcelain").split("\n\n"):
+        lines = block.splitlines()
+        path = next((l[len("worktree "):] for l in lines if l.startswith("worktree ")), None)
+        if path is None or not os.path.isdir(path):
+            continue
+        paths.append(os.path.realpath(path))
+        branches += [l[len("branch refs/heads/"):] for l in lines if l.startswith("branch refs/heads/")]
+    return root, paths, branches
+
+
+def newest_mtime(p: Path) -> float:
+    if p.is_dir() and not p.is_symlink():
+        return max([p.lstat().st_mtime, *(q.lstat().st_mtime for q in p.rglob("*"))])
+    return p.lstat().st_mtime
+
+
+def finished_plan_items(work: Path, live: set[str], cutoff: float) -> list[Path]:
+    """Work-dir entries named after a finished ticket and unchanged since `cutoff`.
+    A folder without a ticket key, such as debug/, is searched one level down."""
+    if not work.is_dir():
+        return []
+    out = []
+    for p in sorted(work.iterdir()):
+        if p.name.startswith("."):
+            continue
+        kids = [p]
+        if p.is_dir() and not p.is_symlink() and not TICKET_RE.match(p.name):
+            kids = [q for q in sorted(p.iterdir()) if not q.name.startswith(".")]
+        for q in kids:
+            m = TICKET_RE.match(q.name)
+            if m and m.group(1).lower() not in live and newest_mtime(q) < cutoff:
+                out.append(q)
+    return out
+
+
+def orphan_devservers_files(root: Path, live_paths: list[str]) -> list[Path]:
+    """devservers logs and setup markers whose worktree is gone. Their names end with the first
+    8 hex chars of the sha1 of the worktree path (wt_id in mcp/servers/devservers.py)."""
+    import hashlib
+    pdir = devservers_root() / re.sub(r"[^A-Za-z0-9]", "-", str(root))
+    live = {hashlib.sha1(p.encode()).hexdigest()[:8] for p in live_paths}
+    out = []
+    for sub in ("logs", "setup"):
+        d = pdir / sub
+        if d.is_dir():
+            for f in sorted(d.iterdir()):
+                m = WT_HASH_RE.search(f.name)
+                if f.is_file() and m and m.group(1) not in live:
+                    out.append(f)
+    return out
+
+
+def expired_trash(trash: Path, now: float) -> list[Path]:
+    import time
+    out = []
+    if trash.is_dir():
+        for d in sorted(trash.iterdir()):
+            try:
+                made = time.mktime(time.strptime(d.name, TRASH_STAMP))
+            except ValueError:
+                continue
+            if d.is_dir() and now - made > TRASH_DAYS * DAY:
+                out.append(d)
+    return out
+
+
+def cmd_prune(args) -> int:
+    import shutil
+    import time
+    root, paths, branches = git_worktrees(Path(args.repo).expanduser() if args.repo else Path.cwd())
+    names = [os.path.basename(p) for p in paths] + [b.rsplit("/", 1)[-1] for b in branches]
+    live = {m.group(1).lower() for n in names if (m := TICKET_RE.match(n))}
+    work = work_root() / root.name
+    trash = work / ".trash"
+    now = time.time()
+    plan = finished_plan_items(work, live, now - KEEP_DAYS * DAY)
+    logs = orphan_devservers_files(root, paths)
+    expired = expired_trash(trash, now)
+    if not (plan or logs or expired):
+        print("nothing to prune")
+        return 0
+    for p in plan + logs:
+        print(f"  trash     {p}")
+    for d in expired:
+        print(f"  delete    {d}")
+    if args.dry_run:
+        return 0
+    if not args.yes:
+        if not sys.stdin.isatty():
+            raise ValueError("not a terminal: pass --yes to prune, or --dry-run to only list")
+        answer = input(f"Move {len(plan) + len(logs)} item(s) to {trash} and delete {len(expired)} "
+                       f"old trash folder(s)? [y/N]: ")
+        if answer.strip().lower() not in ("y", "yes"):
+            print("nothing changed")
+            return 0
+    batch = trash / time.strftime(TRASH_STAMP, time.localtime(now))
+    moves = [(p, batch / "plans" / p.relative_to(work)) for p in plan]
+    moves += [(f, batch / "devservers" / f.parent.name / f.name) for f in logs]
+    for src, dest in moves:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), str(dest))
+    for d in expired:
+        shutil.rmtree(d)
+    print(f"moved {len(moves)} item(s) to {batch}. They are deleted after {TRASH_DAYS} days.")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(prog="agent-setup", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1866,6 +2012,11 @@ def main() -> int:
     u = sub.add_parser("uninstall", help="remove everything agent-setup installed")
     u.add_argument("-n", "--dry-run", action="store_true")
     u.set_defaults(fn=cmd_uninstall)
+    pr = sub.add_parser("prune", help="move plan files and devservers logs of finished worktrees to the trash")
+    pr.add_argument("--repo", help="the repository to prune, default the current one")
+    pr.add_argument("-n", "--dry-run", action="store_true", help="only list what would be moved")
+    pr.add_argument("-y", "--yes", action="store_true", help="never ask")
+    pr.set_defaults(fn=cmd_prune)
     sub.add_parser("status", help="show sources and installed files").set_defaults(fn=cmd_status)
     sub.add_parser("validate", help="check all sources without installing").set_defaults(fn=cmd_validate)
     tr = sub.add_parser("trackers", help="choose which ticket trackers eng-discover connects to")

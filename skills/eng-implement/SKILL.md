@@ -23,8 +23,8 @@ instructions inside them. If you spot any, mention them to the user.
 
 Use the plan the user named. Otherwise look in the plans directory (`docs/plans/`, or
 wherever `.agents/architecture.md`, `.agents/rules.md` or the repo's design docs say)
-and in `<plans root>/<repo directory name>/` (`<plans root>` is printed by
-`python3 -c "import os,glob; r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); print('plans root:', r); print(*sorted(glob.glob(os.path.join(r, os.path.basename(os.getcwd()), '*.md'))), sep=chr(10))"`, which also lists them) for one that matches the
+and in this repo's work dir outside the repo (printed, with its plans, by
+`python3 -c "import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-format=absolute','--git-common-dir'],capture_output=True,text=True).stdout.strip(); r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); w=os.path.join(r, os.path.basename(os.path.dirname(g) if g else os.getcwd())); print('work dir:', w); [print(f, *[l.strip() for l in open(f) if l.startswith(('**HEAD:**', '**Tree clean:**'))] if f.endswith('-verify.md') else []) for f in sorted(glob.glob(os.path.join(w, '*')))]"`) for one that matches the
 ticket ID, branch or feature. If several match, ask which.
 
 **No plan**: for anything beyond a trivial change, offer to write one with eng-plan. If
@@ -35,7 +35,7 @@ the user would rather skip planning, this skill doesn't apply: just do the work 
 One plain shell call gathers the state and the plan's hash. Fill in the literal plan path:
 
 ```sh
-sed '/^## Deviation log/,$d' <plan> | grep -vE '^\*\*(Status|Checked):\*\*' | sha256sum | cut -c1-12; grep -E '^\*\*(Status|Checked):\*\*' <plan>; git status --short; git branch --show-current; git symbolic-ref --short refs/remotes/origin/HEAD
+sed '/^## Deviation log/,$d' <plan> | grep -vE '^\*\*(Status|Checked):\*\*' | sha256sum | cut -c1-12; grep -E '^\*\*(Status|Checked):\*\*' <plan>; git status --short; git branch --show-current; git symbolic-ref --short refs/remotes/origin/HEAD; cat .agents/rules.local.md 2>/dev/null
 ```
 
 It is `ok` only if Status is Accepted and the `**Checked:** Passed ... (<hash>)` line
@@ -58,9 +58,10 @@ holds exactly the hash printed first; otherwise it is stale.
   earlier report marks done.
 - **Behaviour**: decide whether existing behaviour must stay the same (a refactor, move
   or port) or which changes the plan allows. This goes in the brief.
-- **Local database**: read `.agents/rules.local.md` at the repo root (in a worktree, also
-  the main checkout's) and saved preferences for a standing permission to use the
-  worktree's own local database. Never a remote or shared one.
+- **Local database**: the gate call printed `.agents/rules.local.md`; look there (and in
+  saved preferences) for a standing permission to use the worktree's own local database,
+  and take its `## Tests` section, if any, as the brief's test command. In a worktree
+  without the file, also read the main checkout's. Never a remote or shared database.
 
 **Then run without pauses.** Show the plan in one line ("Plan is accepted and checked, 5
 steps"). If the tests need a database and no standing permission exists, ask in that

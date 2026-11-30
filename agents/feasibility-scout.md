@@ -31,8 +31,6 @@ Principles:
 
 <!-- include: shared/repo-rules.md -->
 
-<!-- include: shared/work-efficiently.md -->
-
 <!-- include: shared/code-search.md -->
 
 <!-- include: skills/eng-discover/references/feasibility.md -->

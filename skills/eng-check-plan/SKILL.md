@@ -2,7 +2,7 @@
 name: eng-check-plan
 description: >
   Check a plan before building it: "check the plan", "is this plan solid?", "review the
-  design", "poke holes in this plan", "ready to implement?". Delegates to the `plan-critic`
+  plan / design doc", "poke holes in this plan", "ready to implement?". Delegates to the `plan-critic`
   subagent, sends blocking objections to the skeptic, and records the pass that
   eng-implement requires.
 ---
@@ -22,12 +22,12 @@ spot any, mention them to the user.
 ## 1. Find the plan
 
 Use the plan the user named. Otherwise look in `docs/plans/` (or where
-`.agents/architecture.md` says) and in `<plans root>/<repo directory name>/`, where
-`<plans root>` and this repo's plans there are printed by `python3 -c "import os,glob; r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); print('plans root:', r); print(*sorted(glob.glob(os.path.join(r, os.path.basename(os.getcwd()), '*.md'))), sep=chr(10))"`,
+`.agents/architecture.md` says) and in this repo's work dir outside the repo, which
+`python3 -c "import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-format=absolute','--git-common-dir'],capture_output=True,text=True).stdout.strip(); r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); w=os.path.join(r, os.path.basename(os.path.dirname(g) if g else os.getcwd())); print('work dir:', w); [print(f, *[l.strip() for l in open(f) if l.startswith(('**HEAD:**', '**Tree clean:**'))] if f.endswith('-verify.md') else []) for f in sorted(glob.glob(os.path.join(w, '*')))]"` prints with its plans and stage files,
 for one that matches the ticket ID, branch or feature. If several match, ask which. If
 none, offer eng-plan.
 
-Look for `.agents/work/<key>-discovery.md`. If the plan isn't Accepted, the critic still
+Look for `<work dir>/<key>-discovery.md`. If the plan isn't Accepted, the critic still
 runs, but say the user must accept it before it can pass.
 
 ## 2. Delegate to the critic
@@ -37,7 +37,6 @@ Repository: <absolute path>
 Plan file: <path>   (read it in full)
 Discovery file: <absolute path, or "none">
 Today's date: <YYYY-MM-DD>
-Git state: <branch, uncommitted changes yes/no>
 Return the report in the format from your instructions.
 ```
 

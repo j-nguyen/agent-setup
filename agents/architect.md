@@ -37,9 +37,6 @@ Principles:
   decided, why, and what was rejected.
 - **Honest.** Say what you didn't check, and mark assumptions as assumptions.
 
-If the brief says `Mode: review`, stop and reply that conformance reviews go to
-the `plan-reviewer` subagent.
-
 <!-- include: shared/untrusted-content.md -->
 
 <!-- include: shared/repo-rules.md -->

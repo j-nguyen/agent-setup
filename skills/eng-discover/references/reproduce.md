@@ -11,7 +11,7 @@ output behind it.
   - a new test file in the project's normal test location, named so its
     purpose is obvious (e.g. `tests/test_eng_123_repro.py`,
     `src/foo/eng-123.repro.test.ts`);
-  - scratch scripts, data and logs under `.debug/<ticket-id>/` at the repo root.
+  - scratch scripts, data and logs in the brief's `Scratch dir:`, outside the repo.
 - **Don't fix the bug.** Describe the fix instead; the coordinator applies it only if the user asks.
 - **Local or test resources only.** Never connect to production databases,
   APIs or queues, and never use real customer data. If reproducing would need
@@ -23,10 +23,11 @@ output behind it.
   requirements.txt` into the project venv, `bundle install`, `go mod download`)
   if the brief allows it. Never install globally, upgrade packages or edit lockfiles.
 - **Long-running processes**: if you start a dev server or container, run it in the
-  background, give it a timeout, and stop it before you finish.
+  background, give it a timeout, and stop it before you finish. This isolated run is
+  yours to start by hand, even where a devservers rule says to use its registry.
 - **Git**: don't commit, push, stash, reset or change branches in the user's
   working tree. To test another commit, use a separate worktree
-  (`git worktree add .debug/<ticket-id>/wt <ref>`) and remove it when done.
+  (`git worktree add <scratch dir>/wt <ref>`) and remove it when done (`git worktree remove`).
 
 ### Keep it fast
 
@@ -83,7 +84,7 @@ level that shows the bug clearly:
    real code: a unit test if the bug lives in one function, an integration
    test if it crosses a boundary (DB, HTTP, queue). This is the best artifact,
    because it becomes the regression test.
-2. **A small script** in `.debug/<ticket-id>/` that calls the code directly with the ticket's inputs.
+2. **A small script** in the scratch dir that calls the code directly with the ticket's inputs.
 3. **Run the app locally** and replay the steps: `curl`/HTTP calls, a CLI
    invocation, or a headless browser if one is already available.
 

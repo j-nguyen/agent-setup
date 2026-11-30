@@ -69,7 +69,10 @@ To remove everything: `./bin/agent-setup uninstall`, and only if the user asks.
   It cannot check that no link is missing.
 - The `eng-*` skills are the stages of one flow (discover, plan, check-plan, implement, verify,
   review, handoff). Coordinators write the stage files (`<key>-discovery.md`, `<key>-verify.md`,
-  `<key>-review.md`) to the plans dir outside the repo; read-only subagents never write them.
+  `<key>-review.md`, `<key>-design.md`) to the work dir outside the repo
+  (`$AGENT_PLANS_DIR/<repo>/`); read-only subagents never write them. Scratch output (debug
+  files, recordings, mockups) goes there too, never in the repo. Find it with `WORK_LS` in
+  `bin/agent-setup` (copied into the skills; `validate` keeps the copies identical).
   When you rename a skill, add the old name to `SKILL_RENAMES` in `bin/agent-setup` so saved
   selections migrate.
 - A subagent can load a pass guide on demand with `<!-- load: path -->`. It renders as

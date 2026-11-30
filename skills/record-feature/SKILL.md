@@ -24,7 +24,8 @@ Delegate to the `browser-recorder` subagent with those details, screenshot
 checkpoints, output directory, and any known test-data/authentication constraints.
 Give it the absolute path to this skill's `scripts/record.mjs` and
 `references/recording.md`. Default output is a fresh directory under
-`.browser-recordings/` in the target worktree. Don't commit recordings.
+`<work dir>/recordings/`, outside the repo: run `python3 -c "import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-format=absolute','--git-common-dir'],capture_output=True,text=True).stdout.strip(); r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); w=os.path.join(r, os.path.basename(os.path.dirname(g) if g else os.getcwd())); print('work dir:', w); [print(f, *[l.strip() for l in open(f) if l.startswith(('**HEAD:**', '**Tree clean:**'))] if f.endswith('-verify.md') else []) for f in sorted(glob.glob(os.path.join(w, '*')))]"` once and use
+its `work dir:` line. Recordings never go in the repo.
 
 Check its report for `Recorded by the browser-recorder subagent.` and verify the
 reported artifact paths exist before presenting links. Preserve its verdict and

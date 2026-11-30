@@ -308,7 +308,8 @@ MCP_TOOLS = ("claude", "codex", "opencode")
 
 
 def empty_manifest() -> dict:
-    return {"skills": [], "agents": [], "instructions": [], "mcp": {t: [] for t in MCP_TOOLS}}
+    return {"skills": [], "agents": [], "instructions": [], "mcp": {t: [] for t in MCP_TOOLS},
+            "work_access": {}}
 
 
 def load_manifest() -> dict:
@@ -329,7 +330,8 @@ def save_manifest(m: dict, dry: bool) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     out = {"skills": sorted(set(m["skills"])), "agents": sorted(set(m["agents"])),
            "instructions": sorted(set(m["instructions"])),
-           "mcp":{t: sorted(set(v)) for t, v in m["mcp"].items()}}
+           "mcp":{t: sorted(set(v)) for t, v in m["mcp"].items()},
+           "work_access": dict(sorted((m.get("work_access") or {}).items()))}
     p.write_text(json.dumps(out, indent=2) + "\n")
 
 
@@ -1249,6 +1251,126 @@ def remove_managed(path: Path, dry: bool) -> None:
             path.unlink()
 
 
+# --------------------------------------------------------------------------- #
+# Work dir access: stage files, ticket plans and scratch live outside the repo, so each
+# agent needs write access to that one folder. sync grants it; uninstall takes back only
+# what sync added (recorded in the manifest's "work_access").
+# --------------------------------------------------------------------------- #
+WORK_BEGIN = "# >>> agent-setup work dir (managed) >>>"
+WORK_END = "# <<< agent-setup work dir <<<"
+
+
+def work_root() -> Path:
+    """Same rule as WORK_LS in the skills: $AGENT_PLANS_DIR, else ~/.local/state/agent-plans."""
+    env = os.environ.get("AGENT_PLANS_DIR")
+    return Path(env).expanduser() if env else home() / ".local" / "state" / "agent-plans"
+
+
+def _claude_settings() -> Path:
+    return home() / ".claude" / "settings.json"
+
+
+def _codex_rest_and_block(text: str) -> tuple[str, str]:
+    b, e = text.find(WORK_BEGIN), text.find(WORK_END)
+    if b == -1 or e == -1:
+        return text, ""
+    return text[:b].rstrip("\n") + "\n" + text[e + len(WORK_END):].lstrip("\n"), text[b:e + len(WORK_END)]
+
+
+def _grant(tool: str, root: str, add: bool, dry: bool) -> str:
+    """Add (or remove) root in one tool's config. Returns 'added', 'present', 'removed',
+    'absent' or a note starting with 'skip:' when it would have to edit the user's own settings."""
+    import tomllib
+    if tool == "claude":
+        path = _claude_settings()
+        try:
+            cfg = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        except json.JSONDecodeError:
+            return f"skip: {path} is not plain JSON; add {root} to permissions.additionalDirectories yourself"
+        dirs = cfg.setdefault("permissions", {}).setdefault("additionalDirectories", [])
+        if add and root in dirs:
+            return "present"
+        if not add and root not in dirs:
+            return "absent"
+        dirs.append(root) if add else dirs.remove(root)
+        if not dirs:
+            cfg["permissions"].pop("additionalDirectories")
+        if not dry:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        return "added" if add else "removed"
+    if tool == "codex":
+        path = codex_home() / "config.toml"
+        text = path.read_text() if path.exists() else ""
+        rest, block = _codex_rest_and_block(text)
+        theirs = tomllib.loads(rest).get("sandbox_workspace_write")
+        if add and theirs is not None:
+            roots = theirs.get("writable_roots") or []
+            return "present" if root in roots else (
+                f"skip: {path} has its own [sandbox_workspace_write]; add {root!r} to its writable_roots yourself")
+        if not add and not block:
+            return "absent"
+        want = (f"{WORK_BEGIN}\n[sandbox_workspace_write]\nwritable_roots = {json.dumps([root])}\n{WORK_END}"
+                if add else "")
+        if add and block == want:
+            return "present"
+        new = (rest.rstrip("\n") + "\n\n" + want + "\n") if want else rest
+        tomllib.loads(new)  # never write a config Codex can't parse
+        if not dry:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(new)
+        return "added" if add else "removed"
+    if tool == "opencode":
+        path = OpencodeMcp().path()
+        try:
+            cfg = OpencodeMcp()._load()
+        except ValueError as e:
+            return f"skip: {e}"
+        perm = cfg.setdefault("permission", {})
+        if not isinstance(perm, dict) or isinstance(perm.get("external_directory", {}), str):
+            return f"skip: {path} sets permission as a single value; allow {root}/** under external_directory yourself"
+        ext = perm.setdefault("external_directory", {})
+        pattern = root + "/**"
+        if add and ext.get(pattern) == "allow":
+            return "present"
+        if not add and pattern not in ext:
+            return "absent"
+        if add:
+            ext[pattern] = "allow"
+        else:
+            ext.pop(pattern)
+            if not ext:
+                perm.pop("external_directory")
+            if not perm:
+                cfg.pop("permission")
+        if not dry:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
+        return "added" if add else "removed"
+    raise ValueError(tool)
+
+
+def sync_work_access(tools: list[str], old: dict, new: dict, dry: bool) -> None:
+    root = str(work_root())
+    print("Work dir access:")
+    if not dry:
+        Path(root).mkdir(parents=True, exist_ok=True)
+    access = dict(old.get("work_access") or {})
+    for tool, prev in list(access.items()):  # the root moved (AGENT_PLANS_DIR changed): take back the old one
+        if tool in tools and prev != root:
+            _grant(tool, prev, False, dry)
+            access.pop(tool)
+    for tool in tools:
+        result = _grant(tool, root, True, dry)
+        if result == "added":
+            access[tool] = root
+        if result.startswith("skip:"):
+            print(f"  note      {tool}: {result[5:].strip()}")
+        else:
+            log("ok" if result == "present" else "allow", root, tool)
+    new["work_access"] = access
+
+
 def cmd_sync(args) -> int:
     chosen = args.targets.split(",") if args.targets else list(targets())
     tmap = {k: v for k, v in targets().items() if k in chosen}
@@ -1334,6 +1456,7 @@ def cmd_sync(args) -> int:
 
     conflicts += sync_mcp(servers, [t for t in MCP_TOOLS if t in tmap], old, new, args.dry_run, args.adopt)
     sync_instructions([t for t in MCP_TOOLS if t in tmap], old, new, args.dry_run, eff["mcp"])
+    sync_work_access([t for t in MCP_TOOLS if t in tmap], old, new, args.dry_run)
 
     save_manifest(new, args.dry_run)
     if args.dry_run:
@@ -1354,6 +1477,9 @@ def cmd_uninstall(args) -> int:
             for n in names:
                 print(f"  remove    {tool}:{n}")
             MCP_BACKENDS[tool][0]().apply({}, set(names), args.dry_run)
+    for tool, root in (m.get("work_access") or {}).items():
+        print(f"  revoke    {tool}: {root}")
+        _grant(tool, root, False, args.dry_run)
     save_manifest(empty_manifest(), args.dry_run)
     return 0
 
@@ -1606,18 +1732,20 @@ def cmd_doctor(_args) -> int:
     return 1 if problems else 0
 
 
-# Skills are symlinked as-is (no includes), so the stage-file write command is copied into
-# each skill that writes one. validate keeps every copy identical to this one.
-STAGE_WRITE = ("mkdir -p .agents/work && (grep -qxF '.agents/work/' .git/info/exclude 2>/dev/null"
-               " || echo '.agents/work/' >> .git/info/exclude) && cat > .agents/work/<key>-{stage}.md <<'EOF'")
-STAGE_WRITE_RE = re.compile(r"`([^`]*cat > \.agents/work/<key>-([a-z-]+)\.md[^`]*)`")
-
-
-# The plans-root lookup, copied into each skill that needs it. Plain python3, because Claude Code
-# refuses commands with shell variables or $(...) when nobody is there to approve them.
-PLANS_LS = ("python3 -c \"import os,glob; r=os.environ.get('AGENT_PLANS_DIR') or "
-            "os.path.expanduser('~/.local/state/agent-plans'); print('plans root:', r); "
-            "print(*sorted(glob.glob(os.path.join(r, os.path.basename(os.getcwd()), '*.md'))), sep=chr(10))\"")
+# Stage files, ticket plans, mockups, debug scratch and recordings live outside the repo in one
+# folder per repo: <AGENT_PLANS_DIR or ~/.local/state/agent-plans>/<main checkout name>/. Nothing
+# to keep out of git, it works the same in a worktree, and deleting the folder cleans up.
+# Skills are symlinked as-is (no includes), so these commands are copied into each skill;
+# validate keeps every copy identical. Plain commands: Claude Code refuses shell variables
+# and $(...) when nobody is there to approve them.
+STAGE_WRITE = "mkdir -p <work dir> && cat > <work dir>/<key>-{stage}.md <<'EOF'"
+STAGE_WRITE_RE = re.compile(r"`([^`]*cat > [^`]*<key>-([a-z-]+)\.md[^`]*)`")
+WORK_LS = ("python3 -c \"import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-format=absolute"
+            "','--git-common-dir'],capture_output=True,text=True).stdout.strip(); r=os.environ.get('AGENT_PL"
+            "ANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); w=os.path.join(r, os.path.basena"
+            "me(os.path.dirname(g) if g else os.getcwd())); print('work dir:', w); [print(f, *[l.strip() for"
+            " l in open(f) if l.startswith(('**HEAD:**', '**Tree clean:**'))] if f.endswith('-verify.md') el"
+            "se []) for f in sorted(glob.glob(os.path.join(w, '*')))]\"")
 SHELL_EXPANSION_RE = re.compile(r"\$\((?!\.\.\.\))|\$\{")
 
 
@@ -1630,9 +1758,9 @@ def validate_stage_writes(skills: list[tuple[str, Path]]) -> None:
                 raise ValueError(f"{d / 'SKILL.md'}: stage-file command for {m.group(2)!r} differs from "
                                  f"STAGE_WRITE in bin/agent-setup; use exactly: {STAGE_WRITE.format(stage=m.group(2))}")
         for n, line in enumerate(text.splitlines(), 1):
-            if "AGENT_PLANS_DIR" in line and PLANS_LS not in line:
-                raise ValueError(f"{d / 'SKILL.md'}:{n}: plans-root lookup differs from PLANS_LS in "
-                                 f"bin/agent-setup; use exactly: {PLANS_LS}")
+            if "AGENT_PLANS_DIR" in line and WORK_LS not in line:
+                raise ValueError(f"{d / 'SKILL.md'}:{n}: work-dir lookup differs from WORK_LS in "
+                                 f"bin/agent-setup; use exactly: {WORK_LS}")
             if SHELL_EXPANSION_RE.search(line):
                 raise ValueError(f"{d / 'SKILL.md'}:{n}: `$(...)` or `${{...}}` in a command gets refused "
                                  "when nobody can approve it; use a plain command")

@@ -38,7 +38,7 @@ and the blast radius>
 
 ## Files I added (always; write "None" if none)
 - `tests/test_eng_123_repro.py`: failing regression test (keep it with the fix)
-- `.debug/ENG-123/`: scratch scripts and logs (safe to delete)
+- `<scratch dir>`: scratch scripts and logs, outside the repo (safe to delete)
 
 `git status` confirms nothing else changed. <or list anything unexpected>
 

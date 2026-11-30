@@ -42,9 +42,13 @@ Python standard library.
 
 The `eng-*` skills follow one flow: **Discover → Plan → Check plan → Implement →
 Verify → Review → Handoff**. Each stage can be used alone and reads only the stage
-files that exist. Working files (discovery, verify and review notes, ticket plans) go
-in `$AGENT_PLANS_DIR/<repo>/` (default `~/.local/state/agent-plans/<repo>/`), not in
-the repo.
+files that exist. Working files go in one folder per repo on your machine,
+`$AGENT_PLANS_DIR/<repo>/` (default `~/.local/state/agent-plans/<repo>/`), never in the
+repo: discovery, verify, review and design notes, ticket plans, UI mockups, the debugger's
+scratch (`debug/<key>/`) and recordings (`recordings/`). `<repo>` is the main checkout's
+folder name, so every worktree of a repo shares it. Nothing there goes to git, so there is
+nothing to ignore; eng-handoff offers to delete a ticket's files when it's done, and
+deleting the whole folder is always safe.
 
 - **`eng-discover` skill + `debugger` and `feasibility-scout` subagents**: give it a
   ticket: a Linear, GitHub, Jira or GitLab ID/URL, or paste the text. The skill fetches
@@ -56,7 +60,7 @@ the repo.
   Blocked) with commands, output, root cause and a suggested fix. For a feature or
   chore the read-only `feasibility-scout` (Sonnet) returns a verdict, size, where the
   change lands, reuse, unknowns and risks. Either way it writes a discovery file. The
-  debugger only *adds* files (a repro test, `.debug/<ID>/`) and has a verify-fix mode.
+  debugger only *adds* files (a repro test in the repo, scratch in the work folder) and has a verify-fix mode.
 - **`eng-plan` skill + `architect` subagent**: plan before you build. The `architect`
   investigates the codebase (and the discovery file), weighs 2–3 options and writes a
   plan (decisions, design, implementation steps, test plan, risks, open questions and a
@@ -79,8 +83,8 @@ the repo.
 - **`eng-verify` skill + `plan-reviewer` subagent**: checks the build against the plan.
   It starts together, in the background: the read-only `plan-reviewer` (runs the
   Done-when checks and test-plan tests, then the conformance checklist), the debugger's
-  verify-fix for a bug, and `record-feature` for UI changes. Only Major deviations go to
-  the skeptic. It writes a verify file with the verdict and the HEAD sha.
+  verify-fix for a bug. For UI changes it offers a `record-feature` walkthrough after the
+  verdict. Only Major deviations go to the skeptic. It writes a verify file with the verdict and the HEAD sha.
 - **`eng-review` skill + `code-reviewer` subagent**: a multi-pass code review. The skill
   works out the target and the spec, then delegates. The read-only subagent runs an
   Anthropic-style baseline, then spec conformance, a security audit,
@@ -93,6 +97,10 @@ the repo.
   Nothing is pushed or posted without an explicit yes.
 - **`finding-verifier` subagent**: one independent skeptic that tries to disprove the
   claims of `code-reviewer`, `plan-critic` or `plan-reviewer`.
+- **`ui-mockup` skill**: before a UI change is planned, builds 2-3 design options in the
+  app's own look as one plain HTML file (`<work dir>/<key>-design.html`, opens in any
+  browser, works with any agent), takes feedback per labelled part, and saves the chosen
+  design to `<work dir>/<key>-design.md`, which eng-plan passes to the architect.
 - **`record-feature` skill + `browser-recorder` subagent**: records a feature
   walkthrough from the current worktree, including uncommitted changes. Uses local
   Playwright scripts to save video, milestone screenshots, and checked outcomes;

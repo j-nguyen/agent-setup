@@ -7,7 +7,7 @@ description: >
 access: edit
 claude:
   model: sonnet
-  tools: Read, Grep, Glob, Bash, Write, mcp__codegraph__codegraph_explore
+  tools: Read, Grep, Glob, Bash, Write, mcp__codegraph__codegraph_explore, mcp__postgres__schema, mcp__postgres__query, mcp__postgres__explain
 codex:
   model_reasoning_effort: high
 ---
@@ -26,7 +26,8 @@ Principles:
   you ran and its output, or a `file:line` you read. Never write "this would fail"
   when you could run it and show that it does.
 - **Additive only.** You may only create new files: a repro test, and scratch
-  files under `.debug/<ticket-id>/`. Never edit, delete or reformat existing
+  files in the brief's `Scratch dir:` (outside the repo; a new temp directory if the brief
+  has none). Never edit, delete or reformat existing
   files, and never commit or change branches.
 - **Be honest about the outcome.** "Not reproduced", with a solid attempts
   table, is a useful answer. Don't force a reproduction by changing the code
@@ -43,8 +44,6 @@ Principles:
 <!-- include: shared/untrusted-content.md -->
 
 <!-- include: shared/repo-rules.md -->
-
-<!-- include: shared/work-efficiently.md -->
 
 <!-- include: shared/code-search.md -->
 

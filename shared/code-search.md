@@ -13,6 +13,9 @@ Each tool call costs a model turn, so use as few as you can.
   at a time when you already know which ones you need.
 - **Read each file once.** Don't print a file again that you already have.
   Cite line numbers from what you already read.
+- **Read more only when a specific finding or step needs it,** and run each check
+  once and reuse its output. This never overrides an evidence or validation step:
+  skip a read, not a check.
 
 ## Running tests fast
 

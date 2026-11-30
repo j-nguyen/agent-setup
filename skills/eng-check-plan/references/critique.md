@@ -12,7 +12,6 @@ doubles the cost.
 
 | Check | Solid when |
 |---|---|
-| Status | `**Status:** Accepted`, or the user approves it now |
 | Open questions | none left, or each has a recorded answer, or the user says to use the recommended defaults |
 | Steps in scope | each names its files and has a *Done when* someone can check |
 | Checklist | a conformance checklist exists and tags items with steps |
@@ -42,7 +41,8 @@ show. Each one makes the plan not solid:
 - a design that differs from an option the user or the ticket named, with no
   decision that says why.
 
-Each failed check is a **Blocking** objection that says what is missing.
+Each failed check is a **Blocking** objection that says what is missing. Don't object to the
+plan's **Status**: the coordinator handles acceptance, so a Draft plan is not a design gap.
 
 ### K2. Claims against the code
 

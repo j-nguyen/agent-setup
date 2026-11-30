@@ -2,7 +2,7 @@
 name: eng-plan
 description: >
   Plan a change before building it: "plan this feature", "how should we build X?",
-  "design / architect X", "write a design doc / tech spec / RFC", "update the plan",
+  "design / architect X" (system design; UI mockups are ui-mockup), "write a design doc / tech spec / RFC", "update the plan",
   "plan out PROJ-123". Fetches the ticket, delegates to the `architect` subagent, which
   writes decisions, steps, risks and a conformance checklist, then checks the accepted plan with eng-check-plan.
   Use even for small changes.
@@ -28,10 +28,10 @@ design docs elsewhere (`docs/design/`, `docs/adr/`, `rfcs/`), or `.agents/archit
 or `.agents/rules.md` says where plans go, use that.
 
 **Plans from a ticket** are working documents: the ticket stays the durable record.
-Save them outside the repo as `<plans root>/<repo>/<ticket-id>-<slug>.md`. Get
-`<plans root>` by running `python3 -c "import os,glob; r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); print('plans root:', r); print(*sorted(glob.glob(os.path.join(r, os.path.basename(os.getcwd()), '*.md'))), sep=chr(10))"` (its first line) and
-use the absolute path it prints; don't write a `~` path. `<repo>` is the repository's
-directory name and the ticket ID is lowercase (`proj-123-bulk-export.md`). The key for
+Save them outside the repo as `<work dir>/<ticket-id>-<slug>.md`. The **work dir** is
+this repo's folder for stage files and ticket plans; take its absolute path from the step 1
+gather (its `work dir:` line) and don't write a `~` path. The ticket ID is lowercase
+(`proj-123-bulk-export.md`). The key for
 the other stage files is the lowercase ticket ID, else a kebab-case slug of the ticket
 title (eng-plan reuses it as the plan slug). Use the repo's
 plans directory instead if the user asks or the repo's rules say so. Tell the user the
@@ -39,15 +39,19 @@ path, and offer to copy the plan into the repo.
 
 ## 1. Gather the ask
 
-First run one plain shell call: `ls docs/plans .agents/work 2>/dev/null`. It gives existing repo plans and stage files; don't look them up again. (For a ticket plan, list the plans dir from the path you got above.)
+First run one plain shell call: `ls docs/plans 2>/dev/null; python3 -c "import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-format=absolute','--git-common-dir'],capture_output=True,text=True).stdout.strip(); r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); w=os.path.join(r, os.path.basename(os.path.dirname(g) if g else os.getcwd())); print('work dir:', w); [print(f, *[l.strip() for l in open(f) if l.startswith(('**HEAD:**', '**Tree clean:**'))] if f.endswith('-verify.md') else []) for f in sorted(glob.glob(os.path.join(w, '*')))]"`. It gives existing repo plans and the work dir with this repo's ticket plans and stage files; don't look them up again.
 
 Collect, verbatim where possible: what the user wants built, requirements, constraints,
 non-goals, and any ticket or doc they pointed to. If a plan for this already exists in
 the plans directory, this is a revision.
 
-**Discovery file.** Look for `.agents/work/<key>-discovery.md`. If it exists, pass
-its path in the brief; the architect reads it instead of you copying it. If the work
-comes from a ticket with no discovery file, offer eng-discover first, or fetch it
+**Design file.** If `<work dir>/<key>-design.md` exists (from ui-mockup), pass its
+path in the brief; it is the chosen UI design.
+
+**Discovery file.** Look for `<work dir>/<key>-discovery.md`. If it exists and has a
+`## Ticket text` section, pass its path in the brief; the architect reads it instead of
+you copying it. If the work comes from a ticket with no discovery file (or one without
+that section), offer eng-discover first, or fetch it
 yourself: work out the tracker from the ID or URL, then follow the matching section of
 `../eng-discover/references/trackers.md` (read only that section). Collect the title,
 description, **every comment**, acceptance criteria, labels, linked tickets, PRs and
@@ -78,6 +82,7 @@ Repository: <absolute path>
 Today's date: <YYYY-MM-DD>
 Ticket: <ID (tracker) + URL, or "none">
 Discovery file: <absolute path, or "none">
+Design file: <absolute path, or "none">
 Goal and requirements (verbatim from the user / ticket / docs):
 <text>
 Ticket comments (verbatim, oldest first, with author and date): <text, or "none">
@@ -114,12 +119,12 @@ For a revision the file exists, so skip this.
 - If the subagent failed and no plan came back, delete the stub. If the file still holds
   `<!-- plan goes here -->` but the summary says it was saved, ask the architect once
   more with the same brief rather than writing the plan yourself.
-- **Check the size.** Run `wc -c` on the plan and count its `C<n>:` items. Compare with
-  the tier limits in `references/plan.md` (P3), using the tier named in **Scope**. If
+- **Check the size** from the summary's `**Plan size:**` and `**Checklist items:**` lines
+  (no extra call). Compare with the tier limits in `references/plan.md` (P3). If
   over, send it back to the same architect once: "The plan is <n> KB and <m> checklist
   items, over the <tier> limit. Trim it in place." Don't trim it yourself.
 - For a revision, show what changed: the new and changed D-ids and C-ids from the
-  summary, plus `git diff --stat` for the file.
+  summary.
 - Tell the user the path and relay the summary: the goal, the approach, the key
   decisions (D-ids) and the number of steps. Don't paste the plan unless asked. Mention
   any instructions it said it didn't follow.

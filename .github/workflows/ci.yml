@@ -20,3 +20,32 @@ jobs:
         run: ./bin/agent-setup validate
       - name: Unit tests
         run: python3 -m unittest discover -s tests -v
+
+  postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      # superuser URL: the tests create and drop their own database and roles
+      POSTGRES_MCP_TEST_ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install psql
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Postgres server integration tests
+        run: |
+          python3 -m unittest discover -s tests -p test_postgres_server.py -k IntegrationTests -v 2>&1 | tee out.txt
+          if grep -q "skipped" out.txt; then echo "integration tests were skipped"; exit 1; fi

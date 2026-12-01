@@ -5,7 +5,8 @@ Processes run detached in their own process group (they outlive the agent sessio
 trusted project config (`.agents/devservers.json`, overridden by `.agents/devservers.local.json`).
 
 State root = $DEVSERVERS_DIR, else $XDG_STATE_HOME/devservers, else ~/.local/state/devservers; per project
-(key = main checkout path as a slug): instances/, logs/, slots.json, setup/, trust.json, project.json.
+(key = main checkout path as a slug, plus a hash suffix if another root already owns that slug; see
+project_dir): instances/, logs/, slots.json, setup/, trust.json, project.json, root, lock.flock.
 
 Tools: status, start, setup, stop, restart, trust, logs, wait_ready, configure.
 `python3 devservers.py trust <path>` approves the config of a worktree from a terminal.
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import difflib
 import errno
+import fcntl
 import hashlib
 import json
 import os
@@ -42,14 +44,17 @@ SERVER_INFO = {"name": "devservers", "version": "1.0.0"}
 
 SLOT_COUNT = 50  # slots 0-49; slot 0 is the main checkout
 LOCK_WAIT = 10.0
-OWNERLESS_LOCK_STALE = 10.0
+LOCK_FILE = "lock.flock"  # not `lock`: older versions left a lock *directory* there
+ROOT_MARKER = "root"  # the project root that owns a state dir (two roots can share a slug)
+LOG_CAP = 50 * 1024 * 1024  # a running server's log is copy-truncated by the reaper past this size
+READY_SCAN_CHUNK = 1024 * 1024
 # A server can bind 127.0.0.1 or ::1 ("localhost" on macOS is ::1), so checks try both within one budget.
 LOOPBACK = ("127.0.0.1", "::1")
 PROBE_HOST_TIMEOUT = 1.0
 PROBE_BUDGET = 2.0
 PREFLIGHT_TIMEOUT = 30
 DEFAULT_STOP_TIMEOUT = 10
-DEFAULT_WAIT = 60
+DEFAULT_WAIT = 25  # stays under common client tool-call timeouts
 DEFAULT_SETUP_WAIT = 30
 MAX_WAIT = 240
 DEFAULT_LINES = 200
@@ -78,6 +83,8 @@ INSTRUCTIONS = (
 PROJECT_PATH_PROP = {"type": "string",
                      "description": "Absolute path of the worktree you work in; picks the project and the instance."}
 NAME_PROP = {"type": "string", "description": "Server name from the config; defaults to the one marked default."}
+WAIT_PROP = {"type": "integer", "description": "Seconds (max 240) to wait after starting, then return what "
+                                               "wait_ready would (ready, waiting or exited). Saves a call."}
 TOOLS = [
     {"name": "status",
      "description": "List servers and setup tasks of this worktree with state, ports, log path and setup state. "
@@ -91,7 +98,8 @@ TOOLS = [
                     "already runs. Use setup_if_needed to run required setup first.",
      "inputSchema": {"type": "object", "properties": {"project_path": PROJECT_PATH_PROP, "name": NAME_PROP,
          "setup_if_needed": {"type": "boolean", "description": "Run required setup and start if it succeeds."},
-         "setup_timeout_sec": {"type": "integer", "description": "Seconds to wait for setup. Default 30, max 240."}}}},
+         "setup_timeout_sec": {"type": "integer", "description": "Seconds to wait for setup. Default 30, max 240."},
+         "wait": WAIT_PROP}}},
     {"name": "setup",
      "description": "Prepare this worktree (slot, copied files, install, env file) as a detached task named "
                     "`setup`. Follow with wait_ready(task=\"setup\").",
@@ -103,7 +111,8 @@ TOOLS = [
     {"name": "restart",
      "description": "Stop then start a server.",
      "annotations": {"destructiveHint": True},
-     "inputSchema": {"type": "object", "properties": {"project_path": PROJECT_PATH_PROP, "name": NAME_PROP}}},
+     "inputSchema": {"type": "object", "properties": {"project_path": PROJECT_PATH_PROP, "name": NAME_PROP,
+                                                      "wait": WAIT_PROP}}},
     {"name": "trust",
      "description": "Approve the current config of this project by its hash. Call only after the user approved "
                     "the commands shown by an untrusted start/setup.",
@@ -120,7 +129,7 @@ TOOLS = [
          "grep": {"type": "string", "description": "Regex; only matching lines."},
          "max_lines": {"type": "integer", "description": f"Default {DEFAULT_LINES}, max {MAX_LINES}."}}}},
     {"name": "wait_ready",
-     "description": "Wait for the configured log, TCP and HTTP checks, up to timeout_sec (default 60, max "
+     "description": "Wait for the configured log, TCP and HTTP checks, up to timeout_sec (default 25, max "
                     "240). Returns ready, waiting (call again) or exited (with the last 30 lines).",
      "annotations": {"readOnlyHint": True},
      "inputSchema": {"type": "object", "properties": {
@@ -128,8 +137,10 @@ TOOLS = [
          "task": {"type": "string", "enum": ["setup"], "description": "Wait for the setup task instead."},
          "timeout_sec": {"type": "integer"}}}},
     {"name": "configure",
-     "description": "Write the project config after the user agreed to a proposal. scope `team` writes "
-                    ".agents/devservers.json, `local` the personal, git-excluded override.",
+     "description": "Write the project config AND trust it: its commands can then run without a separate "
+                    "`trust` step. Call only after the user approved this exact config (the proposal or their "
+                    "edit of it). scope `team` writes .agents/devservers.json, `local` the personal, "
+                    "git-excluded override.",
      "inputSchema": {"type": "object", "required": ["config", "scope"], "properties": {
          "project_path": PROJECT_PATH_PROP, "config": {"type": "object"},
          "scope": {"type": "string", "enum": ["team", "local"]}}}},
@@ -258,8 +269,44 @@ def resolve(project_path: str | None) -> Ctx:
     except (OSError, subprocess.SubprocessError):
         pass
     root = str(Path(common).parent) if common else worktree
-    pdir = state_root() / slugify_path(root)
-    return Ctx(worktree=worktree, root=root, common=common, key=slugify_path(root), pdir=pdir)
+    pdir = project_dir(root)
+    return Ctx(worktree=worktree, root=root, common=common, key=pdir.name, pdir=pdir)
+
+
+def _dir_owner(pdir: Path) -> str | None:
+    try:
+        return (pdir / ROOT_MARKER).read_text(encoding="utf-8").strip() or None
+    except OSError:
+        pass
+    return (read_json(pdir / "project.json", {}) or {}).get("root")  # written by older versions
+
+
+def _claim(pdir: Path, root: str) -> str:
+    """Mark pdir as root's unless someone else already did; return the owner."""
+    ensure_dir(pdir)
+    try:
+        fd = os.open(pdir / ROOT_MARKER, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return _dir_owner(pdir) or root
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(root + "\n")
+    return root
+
+
+def project_dir(root: str) -> Path:
+    """State dir of a project. Different roots with one slug (`my.app`, `my_app`) get a hashed dir."""
+    slug = slugify_path(root)
+    pdir = state_root() / slug
+    owner = _dir_owner(pdir)
+    if owner is None:  # new, or unmarked from an older version: adopt it
+        owner = _claim(pdir, root)
+    if owner == root:
+        if not (pdir / ROOT_MARKER).exists():
+            _claim(pdir, root)
+        return pdir
+    pdir = state_root() / f"{slug}-{hashlib.sha256(root.encode()).hexdigest()[:8]}"
+    _claim(pdir, root)
+    return pdir
 
 
 def wt_id(worktree: str) -> str:
@@ -322,23 +369,6 @@ def group_has_live_member(pgid: int) -> bool:
     return not rows or any(g == pgid and not stat.startswith("Z") for _, g, stat in rows)
 
 
-def pid_alive(pid: int, token: str | None) -> bool:
-    child = _CHILDREN.get(pid)
-    if child is not None and child.poll() is not None:
-        _CHILDREN.pop(pid, None)
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        pass
-    if is_zombie(pid):
-        return False
-    current = start_token(pid)
-    return not (token and current and token != current)
-
-
 def group_alive(rec: dict) -> bool:
     """Is the instance's process group alive? Own children are reaped first; a recycled leader pid is dead."""
     pid, pgid = rec["pid"], rec["pgid"]
@@ -368,68 +398,31 @@ def signal_group(rec: dict, sig: int) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# Per-project lock: a mkdir lock with an owner file, held only for read-modify-write
+# Per-project lock: flock on a file, held only for read-modify-write. The kernel drops it when the holder dies.
+# flock is per open file, so a nested project_lock in one process blocks: never nest it.
 # --------------------------------------------------------------------------- #
-def _lock_stale(lock: Path) -> bool:
-    try:
-        owner = (lock / "owner").read_text(encoding="utf-8").split()
-    except OSError:
-        try:  # owner not written yet: only stale if the directory has been there a while
-            return now() - lock.stat().st_mtime > OWNERLESS_LOCK_STALE
-        except OSError:
-            return False
-    try:
-        pid = int(owner[0])
-    except (IndexError, ValueError):
-        return True
-    token = owner[1] if len(owner) > 1 and owner[1] != "-" else None
-    return not pid_alive(pid, token)
-
-
-def _break_lock(lock: Path) -> None:
-    stale = lock.with_name(f"{lock.name}.stale-{os.getpid()}-{int(now() * 1000)}")
-    try:
-        os.rename(lock, stale)  # atomic: only one taker wins
-    except OSError:
-        return
-    shutil.rmtree(stale, ignore_errors=True)
-
-
-_OWN_TOKEN: str | None = None
-
-
-def _own_token() -> str:
-    # `ps` can take seconds on a busy machine. Run it once, so the lock directory never waits for it
-    # without an owner file and looks stale to another caller.
-    global _OWN_TOKEN
-    if _OWN_TOKEN is None:
-        _OWN_TOKEN = start_token(os.getpid()) or "-"
-    return _OWN_TOKEN
-
-
 @contextmanager
 def project_lock(pdir: Path):
-    _own_token()
     ensure_dir(pdir)
-    lock = pdir / "lock"
-    deadline = time.monotonic() + LOCK_WAIT
-    while True:
-        try:
-            lock.mkdir(mode=0o700)
-            break
-        except FileExistsError:
-            pass
-        if _lock_stale(lock):
-            _break_lock(lock)
-            continue
-        if time.monotonic() > deadline:
-            raise ToolError(f"could not get the project lock within {int(LOCK_WAIT)} s ({lock})")
-        time.sleep(0.05)
+    path = pdir / LOCK_FILE
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
     try:
-        (lock / "owner").write_text(f"{os.getpid()} {_own_token()}\n", encoding="utf-8")
-        yield
+        deadline = time.monotonic() + LOCK_WAIT
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                pass
+            if time.monotonic() > deadline:
+                raise ToolError(f"could not get the project lock within {int(LOCK_WAIT)} s ({path})")
+            time.sleep(0.05)
+        try:
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
     finally:
-        shutil.rmtree(lock, ignore_errors=True)
+        os.close(fd)
 
 
 # --------------------------------------------------------------------------- #
@@ -686,11 +679,13 @@ def trust_file(ctx: Ctx) -> Path:
 
 
 def trust_record(ctx: Ctx, cfg: dict) -> str:
+    """Add cfg to trust.json. Takes the project lock, so callers must not hold it."""
     h = config_hash(cfg)
-    store = read_json(trust_file(ctx), {}) or {}
-    store.setdefault("trusted", {})[h] = {"config": cfg, "time": iso()}
-    store["last"] = h
-    write_json(trust_file(ctx), store)
+    with project_lock(ctx.pdir):
+        store = read_json(trust_file(ctx), {}) or {}
+        store.setdefault("trusted", {})[h] = {"config": cfg, "time": iso()}
+        store["last"] = h
+        write_json(trust_file(ctx), store)
     return h
 
 
@@ -872,8 +867,11 @@ def tool_configure(args: dict) -> str:
     write_atomic(target, json.dumps(config, indent=2) + "\n", mode=0o644 if scope == "team" else 0o600)
     if scope == "local":
         add_exclude(ctx, f".agents/{LOCAL_FILE}")
-    h = trust_record(ctx, new_merged)  # the user just confirmed this exact content
-    return f"Wrote {target} and trusted it (hash {h}). Next: `setup` if the config has one, then `start`."
+    # configure is called only after the user approved this exact content (tool description, instructions).
+    h = trust_record(ctx, new_merged)
+    return (f"Wrote {target} and trusted it (hash {h}), on the basis that the user approved this config; its "
+            "commands now run on setup/start without asking again. Next: `setup` if the config has one, "
+            "then `start`.")
 
 
 # --------------------------------------------------------------------------- #
@@ -1104,7 +1102,8 @@ def spawn(ctx: Ctx, name: str, kind: str, command: str, env: dict[str, str], **e
     if lp.exists():
         os.replace(lp, lp.with_name(lp.name + ".1"))
     run_id = f"{int(now() * 1000):x}"
-    fd = os.open(lp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    # O_APPEND: after the reaper truncates the log, the child's writes land at the new end, not past a hole.
+    fd = os.open(lp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_APPEND, 0o600)
     # The inner `sh -c` keeps the marker even when the command ends in `exec`.
     script = f'/bin/sh -c "$1"; echo "{EXIT_MARKER} $?"'
     try:
@@ -1119,7 +1118,7 @@ def spawn(ctx: Ctx, name: str, kind: str, command: str, env: dict[str, str], **e
     t = now()
     return {"name": name, "kind": kind, "state": "running", "worktree": ctx.worktree, "command": command,
             "pid": proc.pid, "pgid": proc.pid, "token": start_token(proc.pid), "run_id": run_id,
-            "log": str(lp), "started": t, "last_touch": t, **extra}
+            "log": str(lp), "log_append": True, "log_base": 0, "started": t, "last_touch": t, **extra}
 
 
 def exit_code_from_log(path: str) -> int | None:
@@ -1135,10 +1134,12 @@ def exit_code_from_log(path: str) -> int | None:
 
 
 def write_marker(rec: dict, pdir: Path) -> None:
+    """Mark a finished setup. The lockfile digest is taken now: install steps often rewrite lockfiles."""
     info = rec.get("on_success")
     if info:
         write_json(pdir / "setup" / f"{info['wt_id']}.json",
-                   {"lock_digest": info["lock_digest"], "config_hash": info["config_hash"], "time": iso()})
+                   {"lock_digest": lock_digest(Path(rec["worktree"])), "config_hash": info["config_hash"],
+                    "time": iso()})
 
 
 def finish_record(rec: dict, pdir: Path) -> None:
@@ -1150,24 +1151,76 @@ def finish_record(rec: dict, pdir: Path) -> None:
         write_marker(rec, pdir)
 
 
+def cap_log(rec: dict) -> bool:
+    """Copy-truncate a running instance's log past LOG_CAP; the old content goes to `<log>.rotated`.
+
+    The child keeps its O_APPEND fd, so its next write lands at the start of the emptied file. Output written
+    between the copy reaching the end of the file and the truncate is lost (a tiny window).
+    `log_base` counts the bytes moved out, so cursors and the ready-scan offset stay valid. Returns True if done.
+    """
+    path = rec.get("log")
+    if not rec.get("log_append") or not path:
+        return False  # started by an older version without O_APPEND: truncating would leave a hole
+    try:
+        if os.path.getsize(path) <= LOG_CAP:
+            return False
+        moved = 0
+        with open(path, "rb") as src, open(path + ".rotated", "wb") as dst:
+            os.fchmod(dst.fileno(), 0o600)
+            while True:
+                chunk = src.read(READY_SCAN_CHUNK)
+                if not chunk:
+                    break
+                dst.write(chunk)
+                moved += len(chunk)
+            os.truncate(path, 0)
+    except OSError:
+        return False
+    rec["log_base"] = rec.get("log_base", 0) + moved
+    return True
+
+
+def reap_orphan(rec: dict, f: Path, t: float) -> bool:
+    """A record whose worktree folder is gone. Returns True once it may be dropped (no live process)."""
+    if rec.get("state") != "running" or not group_alive(rec):
+        return True
+    stopping = rec.get("stopping")
+    if stopping is None:
+        signal_group(rec, signal.SIGTERM)
+        rec["stopping"] = {"signal": "TERM", "reason": "orphaned",
+                           "kill_at": t + rec.get("stop_timeout", DEFAULT_STOP_TIMEOUT)}
+        write_json(f, rec)
+    elif t > stopping.get("kill_at", t) and not stopping.get("killed"):
+        signal_group(rec, signal.SIGKILL)
+        stopping["killed"] = True
+        write_json(f, rec)
+    return False
+
+
 def reap_dir(pdir: Path) -> None:
     """Refresh every record of one project. Call under the project lock."""
     slots = read_json(pdir / "slots.json", {}) or {}
+    in_use: set[str] = set()  # worktrees whose processes still run
     for f in sorted((pdir / "instances").glob("*.json")):
         rec = read_json(f)
         if not isinstance(rec, dict) or "worktree" not in rec:
             f.unlink(missing_ok=True)
             continue
+        t = now()
         if not os.path.isdir(rec["worktree"]):
-            f.unlink(missing_ok=True)
+            if reap_orphan(rec, f, t):
+                f.unlink(missing_ok=True)
+            else:
+                in_use.add(rec["worktree"])
             continue
         if rec.get("state") != "running":
             continue
-        t = now()
         if not group_alive(rec):
             finish_record(rec, pdir)
             write_json(f, rec)
             continue
+        if cap_log(rec):
+            write_json(f, rec)
         stopping = rec.get("stopping")
         if stopping is None and rec.get("kind") == "server" and rec.get("idle_minutes"):
             if t - rec.get("last_touch", t) > rec["idle_minutes"] * 60:
@@ -1179,7 +1232,7 @@ def reap_dir(pdir: Path) -> None:
             signal_group(rec, signal.SIGKILL)
             stopping["killed"] = True
             write_json(f, rec)
-    gone = [wt for wt in slots if not os.path.isdir(wt)]
+    gone = [wt for wt in slots if not os.path.isdir(wt) and wt not in in_use]
     if gone:
         for wt in gone:
             del slots[wt]
@@ -1249,16 +1302,6 @@ def strip_ansi(s: str) -> str:
     return next((p for p in reversed(s.split("\r")) if p), "")
 
 
-def read_log_text(path: str, limit: int = 8 * 1024 * 1024) -> str:
-    try:
-        with open(path, "rb") as f:
-            f.seek(0, os.SEEK_END)
-            f.seek(max(0, f.tell() - limit))
-            return f.read().decode("utf-8", errors="replace")
-    except OSError:
-        return ""
-
-
 def ready_port(port: int | str, rec: dict) -> int | None:
     value = port if isinstance(port, int) else (
         (rec.get("ports") or {}).get(port) or (rec.get("captured") or {}).get(port))
@@ -1304,34 +1347,80 @@ def http_ready(port: int | None, path: str) -> bool:
     return False
 
 
+def scan_log(rec: dict, rx: re.Pattern) -> tuple[re.Match | None, int]:
+    """Search the log's complete lines from the stored logical offset (`log_scanned`) to the end.
+
+    Returns (first match, new logical offset). Only bytes not yet scanned are read, so a long log is read once.
+    """
+    base = rec.get("log_base", 0)
+    start = max(rec.get("log_scanned", 0), base)
+    try:
+        f = open(rec["log"], "rb")
+    except OSError:
+        return None, start
+    with f:
+        f.seek(start - base)
+        pos, buf = start, b""
+        while True:
+            chunk = f.read(READY_SCAN_CHUNK)
+            if not chunk:  # a last line without a newline (a prompt) can match too; it is not counted as read
+                m = rx.search(strip_ansi(buf.decode("utf-8", errors="replace"))) if buf else None
+                return m, pos + len(buf) if m else pos
+            buf += chunk
+            lines = buf.split(b"\n")
+            buf = lines.pop()  # incomplete last line: scanned again next time
+            for line in lines:
+                pos += len(line) + 1
+                m = rx.search(strip_ansi(line.decode("utf-8", errors="replace").rstrip("\r")))
+                if m:
+                    return m, pos
+            if len(buf) > READY_SCAN_CHUNK:  # one huge line without a newline: skip it
+                pos += len(buf)
+                buf = b""
+
+
 def check_ready(ctx: Ctx, rec: dict) -> bool:
-    """Evaluate the record's ready conditions (all that are set); records captured ports."""
+    """Evaluate the record's ready conditions (all that are set); records captured ports.
+
+    A log match is stored as `ready_at`; until then `log_scanned` remembers how far the log was searched.
+    """
     ready = rec.get("ready") or {}
     if rec.get("state") != "running":
         return False
     ok = True
-    captured = dict(rec.get("captured") or {})
-    if ready.get("log"):
-        rx = re.compile(ready["log"])
-        hit = False
-        for line in read_log_text(rec["log"]).splitlines():
-            m = rx.search(strip_ansi(line))
-            if m:
-                hit = True
-                captured.update({k: int(v) for k, v in m.groupdict().items() if v and v.isdigit()})
-                break
-        ok = ok and hit
-    if captured != (rec.get("captured") or {}):
-        with locked(ctx):
-            cur = load_record(ctx, rec["name"])
-            if cur and cur.get("run_id") == rec.get("run_id"):
-                cur["captured"] = captured
-                save_record(cur, ctx)
-        rec["captured"] = captured
+    if ready.get("log") and not rec.get("ready_at"):
+        m, scanned = scan_log(rec, re.compile(ready["log"]))
+        update: dict = {"log_scanned": scanned}
+        if m:
+            captured = {**(rec.get("captured") or {}),
+                        **{k: int(v) for k, v in m.groupdict().items() if v and v.isdigit()}}
+            update.update(ready_at=iso(), captured=captured)
+        if scanned != rec.get("log_scanned", 0) or m:
+            with locked(ctx):
+                cur = load_record(ctx, rec["name"])
+                if cur and cur.get("run_id") == rec.get("run_id"):
+                    cur.update(update)
+                    save_record(cur, ctx)
+        rec.update(update)
+        ok = m is not None
     if ready.get("port") is not None:
         ok = ok and tcp_ready(ready_port(ready["port"], rec))
     return ok and all(http_ready(ready_port(probe["port"], rec), probe["path"])
                       for probe in ready.get("http", []))
+
+
+def primary_port(rec: dict) -> int | None:
+    """The port a person would open: the ready port, else the first HTTP check's, else the only/PORT one."""
+    ready = rec.get("ready") or {}
+    for ref in (ready.get("port"), *(p.get("port") for p in ready.get("http") or [])):
+        if ref is not None:
+            port = ready_port(ref, rec)
+            if port is not None:
+                return port
+    ports = {**(rec.get("ports") or {}), **(rec.get("captured") or {})}
+    if len(ports) == 1:
+        return next(iter(ports.values()))
+    return ports.get("PORT")
 
 
 def describe(ctx: Ctx, rec: dict, check: bool = True) -> dict:
@@ -1343,6 +1432,9 @@ def describe(ctx: Ctx, rec: dict, check: bool = True) -> dict:
     ports = {**(rec.get("ports") or {}), **(rec.get("captured") or {})}
     if ports:
         out["ports"] = ports
+    port = primary_port(rec) if rec["kind"] == "server" else None
+    if port is not None:
+        out["url"] = f"http://127.0.0.1:{port}"
     if rec["state"] == "running":
         out["uptime_sec"] = int(now() - rec["started"])
         if rec["kind"] == "server" and check:
@@ -1355,7 +1447,7 @@ def describe(ctx: Ctx, rec: dict, check: bool = True) -> dict:
 
 
 def js(obj) -> str:
-    return json.dumps(obj, indent=2, ensure_ascii=False)
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
 
 
 # --------------------------------------------------------------------------- #
@@ -1486,6 +1578,7 @@ def tool_start(args: dict) -> str:
     if not isinstance(auto_setup, bool):
         raise ToolError("setup_if_needed must be a boolean")
     timeout = _int_arg(args, "setup_timeout_sec", DEFAULT_SETUP_WAIT, 1, MAX_WAIT)
+    wait = _int_arg(args, "wait", 0, 0, MAX_WAIT)
     ctx = resolve(args.get("project_path"))
     cfg = need_trusted(ctx)
     name, _ = pick_server(cfg, args.get("name"))
@@ -1501,6 +1594,8 @@ def tool_start(args: dict) -> str:
             raise ToolError("the config changed during setup; call start again")
     rec, existing = start_instance(ctx, cfg, name)
     note = "already running" if existing else "started"
+    if wait:
+        return js({"start": note, **wait_for_instance(ctx, name, wait, is_task=False)})
     return js({"result": note, **describe(ctx, rec, check=False),
                "next": f"wait_ready(name={name!r}) then logs/status"})
 
@@ -1561,6 +1656,7 @@ def tool_stop(args: dict) -> str:
 
 
 def tool_restart(args: dict) -> str:
+    wait = _int_arg(args, "wait", 0, 0, MAX_WAIT)
     ctx = resolve(args.get("project_path"))
     cfg = need_trusted(ctx)
     name, _ = pick_server(cfg, args.get("name"))
@@ -1569,6 +1665,9 @@ def tool_restart(args: dict) -> str:
         raise setup_refusal(ctx, reason)
     stopped = stop_instance(ctx, name) if load_record(ctx, name) else {"result": "was not running"}
     rec, _ = start_instance(ctx, cfg, name)
+    if wait:
+        return js({"start": "restarted", "stop": stopped["result"],
+                   **wait_for_instance(ctx, name, wait, is_task=False)})
     return js({"result": "restarted", "stop": stopped["result"], **describe(ctx, rec, check=False),
                "next": f"wait_ready(name={name!r})"})
 
@@ -1616,13 +1715,20 @@ def copy_ignored(ctx: Ctx, items: list[str]) -> list[str]:
 
 def write_env_file(ctx: Ctx, slot: int, ports: dict[str, int]) -> str:
     dest = Path(ctx.worktree) / ENV_FILE
+    if dest.is_symlink():  # never follow it: it could point anywhere outside the worktree
+        return f"skip {ENV_FILE}: is a symlink"
     if dest.exists() and not dest.read_text(encoding="utf-8", errors="replace").startswith(ENV_FILE_HEADER):
         return f"skip {ENV_FILE}: exists and is not ours"
     lines = [ENV_FILE_HEADER, f"DEVSERVERS_SLOT={slot}"]
     lines += [f"{k}={v}" for k, v in sorted(ports.items())]
     if slot >= 1:
         lines.append(f"COMPOSE_PROJECT_NAME={compose_name(ctx, slot)}")
-    dest.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    try:  # O_NOFOLLOW: a symlink swapped in after the check above is refused, not followed
+        fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
+    except OSError as e:
+        return f"skip {ENV_FILE}: {e.strerror}"
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
     add_exclude(ctx, ENV_FILE)
     return f"wrote {ENV_FILE}"
 
@@ -1639,7 +1745,7 @@ def queue_setup(ctx: Ctx, cfg: dict, *, only_if_needed: bool = False) -> dict:
             return {"result": "setup already complete"}
         slot = slot_for(ctx)
         ports = port_map(cfg, slot)
-        info ={"wt_id": wt_id(ctx.worktree), "lock_digest": "", "config_hash": config_hash(cfg)}
+        info = {"wt_id": wt_id(ctx.worktree), "config_hash": config_hash(cfg)}  # digest taken on success
         marker_path(ctx).unlink(missing_ok=True)
         if isinstance(setup, str):
             command = setup
@@ -1649,11 +1755,9 @@ def queue_setup(ctx: Ctx, cfg: dict, *, only_if_needed: bool = False) -> dict:
             steps = [setup[k] for k in ("install", "after_install") if k in setup]
             command = " && ".join(f"( {s} )" for s in steps)
         if not command:
-            info["lock_digest"] = lock_digest(Path(ctx.worktree))
-            write_json(marker_path(ctx), {"lock_digest": info["lock_digest"], "config_hash": info["config_hash"],
-                                          "time": iso()})
+            write_json(marker_path(ctx), {"lock_digest": lock_digest(Path(ctx.worktree)),
+                                          "config_hash": info["config_hash"], "time": iso()})
             return {"result": "setup complete (nothing to run)", "slot": slot, "notes": notes}
-        info["lock_digest"] = lock_digest(Path(ctx.worktree))
         env = build_env(ctx, cfg, slot, ports)
         rec = spawn(ctx, "setup", "task", command, env, slot=slot, ports=ports, on_success=info)
         save_record(rec, ctx)
@@ -1726,17 +1830,18 @@ def do_logs(args: dict) -> tuple[list[str], str, bool]:
     if rec is None:
         raise ToolError(f"no instance named {name!r} in {ctx.worktree}; start it first")
     run_id, path = rec["run_id"], rec["log"]
+    base = rec.get("log_base", 0)  # bytes the reaper moved out of the log; cursors count from the first byte
     offset = None
     if since:
         rid, _, off = since.partition(":")
         if rid == run_id and off.isdigit():
-            offset = int(off)
+            offset = max(0, int(off) - base)  # lines before the truncation are in <log>.rotated
         else:
             offset = 0  # a cursor from an older run restarts at the beginning
     try:
         size = os.path.getsize(path)
     except OSError:
-        return [], f"{run_id}:0", False
+        return [], f"{run_id}:{base}", False
     if offset is None:  # tail
         with open(path, "rb") as f:
             f.seek(max(0, size - 2 * 1024 * 1024))
@@ -1749,7 +1854,7 @@ def do_logs(args: dict) -> tuple[list[str], str, bool]:
         text_lines = [strip_ansi(l.rstrip("\r")) for l in text_lines]
         if rx:
             text_lines = [l for l in text_lines if rx.search(l)]
-        return text_lines[-max_lines:], f"{run_id}:{size}", False
+        return text_lines[-max_lines:], f"{run_id}:{base + size}", False
     offset = min(offset, size)
     with open(path, "rb") as f:
         f.seek(offset)
@@ -1775,7 +1880,7 @@ def do_logs(args: dict) -> tuple[list[str], str, bool]:
         if tail and (not rx or rx.search(tail)) and len(out) < max_lines:
             out.append(tail)
             consumed = len(data)
-    return out, f"{run_id}:{offset + consumed}", more
+    return out, f"{run_id}:{base + offset + consumed}", more
 
 
 def tool_logs(args: dict) -> str:

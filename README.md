@@ -114,7 +114,8 @@ deleting the whole folder is always safe.
     `type: user|feedback|project|reference`), under `$AGENT_MEMORY_DIR`, else
     `$XDG_DATA_HOME/agent-memory`, else `~/.local/share/agent-memory`. `global/` holds
     facts for everywhere and `projects/<key>/` one folder per project, where `<key>` is
-    the git root (shared by worktrees) with every non-alphanumeric character as `-`.
+    the git root (shared by worktrees) with every non-alphanumeric character as `-`
+    (plus a short hash when two roots share that key; a `.root` file records the owner).
     Same rule on macOS, Linux and WSL2 (on WSL2 keep it in the Linux home, not `/mnt/c`).
     `agent-setup` never deletes the store.
   - *Tools:* `search`, `get`, `save`, `update`, and `forget`. Pass the agent's
@@ -234,7 +235,10 @@ deleting the whole folder is always safe.
   - *Folders are per person:* `agent-setup folders --ask` (or `--set ~/a,~/b`) saves
     them to `~/.config/agent-setup/config.json` on that machine. The launcher reads them
     each time the server starts, so a change needs only an agent restart, not a re-sync.
-    It refuses `/` and warns about the whole home folder (`~/.ssh`, `~/.config`).
+    It refuses `/`, the home folder and anything above it (`~/.ssh`, `~/.config`)
+    unless you pass `--force`. Started with `--confine-roots`, so folders an agent app
+    sends can only narrow the choice, and npx runs outside any repo, so a repo's
+    `.npmrc` can't redirect the download.
   - *Install:* a normal selectable server, but `sync` installs it only once that person
     has chosen folders (until then it prints how). Needs `npx` (Node 18+). `doctor`
     reports the folders and `npx`. See INSTALL.md section 3e.

@@ -1,5 +1,8 @@
 """Tests for mcp/servers/memory.py (unit, stdio and import-claude). Standard library only."""
+import contextlib
+import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -69,7 +72,7 @@ class ToolTests(StoreTestCase):
         self.assertIn("Prefer spaces", out)
         mem.tool_forget({"name": "alpha", "scope": "project", "project_path": str(self.proj),
                          "revision": self.revision("alpha")})
-        self.assertEqual(mem.tool_search({"project_path": str(self.proj)}), "No memories yet.")
+        self.assertTrue(mem.tool_search({"project_path": str(self.proj)}).endswith("\nNo memories yet."))
 
     def test_update_keeps_created_and_other_fields(self):
         self.save("alpha")
@@ -86,8 +89,8 @@ class ToolTests(StoreTestCase):
         self.save("who-i-am", "user")
         self.save("repo-rule", "project")
         out = mem.tool_search({"project_path": str(self.proj)})
-        self.assertIn("who-i-am [global, user]", out)
-        self.assertIn("repo-rule [project, project]", out)
+        self.assertIn("who-i-am [global, user, updated ", out)
+        self.assertIn("repo-rule [project, project, updated ", out)
 
     def test_other_project_not_listed(self):
         self.save("repo-rule", "project")
@@ -99,15 +102,15 @@ class ToolTests(StoreTestCase):
         self.save("zzz-one", description="nothing", body="widget")
         self.save("zzz-two", description="widget", body="nothing")
         self.save("widget", description="nothing", body="nothing")
-        out = mem.tool_search({"query": "widget", "project_path": str(self.proj)})
+        out = mem.tool_search({"query": "widget", "project_path": str(self.proj), "compact": False})
         order = [out.index("## widget"), out.index("## zzz-two"), out.index("## zzz-one")]
         self.assertEqual(order, sorted(order))
 
     def test_query_returns_at_most_ten(self):
         for i in range(12):
             self.save(f"fact-{i}", body="needle")
-        out = mem.tool_search({"query": "needle", "project_path": str(self.proj)})
-        self.assertEqual(out.count("\n## ") + 1, 10)
+        out = mem.tool_search({"query": "needle", "project_path": str(self.proj), "compact": False})
+        self.assertEqual(out.count("\n## "), 10)
 
     def test_compact_search_and_exact_lookup(self):
         body = "Beginning. " * 100 + "needle here " + "End. " * 100
@@ -115,8 +118,8 @@ class ToolTests(StoreTestCase):
         self.save("alpha", scope="global", body="A global needle")
         args = {"project_path": str(self.proj)}
         hits = mem.tool_search({**args, "query": "needle", "compact": True})
-        self.assertIn("alpha [project, feedback]", hits)
-        self.assertIn("alpha [global, feedback]", hits)
+        self.assertIn("alpha [project, feedback, updated ", hits)
+        self.assertIn("alpha [global, feedback, updated ", hits)
         self.assertIn("needle here", hits)
         self.assertLess(len(hits), 500)
         note = mem.tool_get({**args, "name": "alpha", "scope": "project"})
@@ -195,7 +198,7 @@ class ToolTests(StoreTestCase):
     def test_no_temp_files_left(self):
         self.save("clean")
         names = [p.name for p in mem.scope_dir("project", str(self.proj)).iterdir()]
-        self.assertEqual(names, ["clean.md"])
+        self.assertEqual(sorted(names), [".root", "clean.md"])
 
     def test_malformed_file_skipped(self):
         self.save("good")
@@ -376,6 +379,219 @@ class ImportTests(StoreTestCase):
         self.assertIn("would import 2", r.stdout)
         self.assertFalse(self.store.exists())
         self.assertEqual(self.snapshot(), before)
+
+
+class CollisionTests(StoreTestCase):
+    def test_colliding_slugs_get_separate_dirs(self):
+        paths = [self.tmp / "x" / "my-app", self.tmp / "x" / "my.app", self.tmp / "x" / "my" / "app"]
+        for i, p in enumerate(paths):
+            p.mkdir(parents=True)
+            self.save(f"note-{i}", project_path=str(p))
+        self.assertEqual(len({mem.slugify_path(str(p)) for p in paths}), 1)
+        dirs = [mem.scope_dir("project", str(p)) for p in paths]
+        self.assertEqual(len(set(dirs)), 3)
+        self.assertEqual(dirs[0].name, mem.slugify_path(str(paths[0])))
+        for i, (p, d) in enumerate(zip(paths, dirs)):
+            self.assertEqual((d / ".root").read_text(), os.path.realpath(p) + "\n")
+            out = mem.tool_search({"project_path": str(p)})
+            self.assertIn(f"note-{i} [project", out)
+            self.assertEqual(out.count("[project"), 1, out)
+            self.assertIn(f"(key {d.name})", out)
+            self.assertNotIn(".root", out.split("\n", 1)[1])
+
+    def test_legacy_dir_without_marker_is_adopted(self):
+        d = self.store / "projects" / mem.slugify_path(str(self.proj))
+        d.mkdir(parents=True)
+        (d / "old.md").write_text('---\nname: "old"\ndescription: "legacy"\ntype: "project"\n---\n\nkept\n')
+        self.assertIn("old [project", mem.tool_search({"project_path": str(self.proj)}))
+        self.assertEqual((d / ".root").read_text(), str(self.proj) + "\n")
+        self.assertIn("kept", mem.tool_get({"name": "old", "scope": "project", "project_path": str(self.proj)}))
+
+    def test_reads_create_nothing(self):
+        mem.tool_search({"project_path": str(self.proj)})
+        with self.assertRaises(mem.ToolError):
+            mem.tool_get({"name": "nope", "scope": "project", "project_path": str(self.proj)})
+        self.assertFalse((self.store / "projects").exists())
+
+    def test_marker_for_other_root_reads_hashed_dir_without_creating(self):
+        d = self.store / "projects" / mem.slugify_path(str(self.proj))
+        d.mkdir(parents=True)
+        (d / ".root").write_text("/somewhere/else\n")
+        hashed = mem.scope_dir("project", str(self.proj))
+        self.assertNotEqual(hashed, d)
+        self.assertTrue(hashed.name.startswith(d.name + "-"))
+        self.assertFalse(hashed.exists())
+
+
+class RootResolutionTests(StoreTestCase):
+    def test_symlink_resolves_to_target(self):
+        link = self.tmp / "link"
+        link.symlink_to(self.proj)
+        self.assertEqual(mem.project_root(str(link)), str(self.proj))
+        self.assertEqual(mem.project_key(str(link)), mem.project_key(str(self.proj)))
+
+    def test_submodule_uses_its_own_work_tree(self):
+        inner = self.tmp / "inner"
+        inner.mkdir()
+        git(inner, "init", "-q")
+        git(inner, "commit", "-q", "--allow-empty", "-m", "init")
+        outer = self.tmp / "outer"
+        outer.mkdir()
+        git(outer, "init", "-q")
+        git(outer, "commit", "-q", "--allow-empty", "-m", "init")
+        git(outer, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(inner), "a")
+        self.assertEqual(mem.project_root(str(outer / "a")), str(outer / "a"))
+        self.assertEqual(mem.project_root(str(outer)), str(outer))
+
+    def test_bare_repo_uses_the_repo_dir(self):
+        bare = self.tmp / "x.git"
+        bare.mkdir()
+        git(bare, "init", "-q", "--bare")
+        self.assertEqual(mem.project_root(str(bare)), str(bare))
+
+
+class InputTests(StoreTestCase):
+    def test_frontmatter_name_mismatch_uses_filename(self):
+        d = self.store / "global"
+        d.mkdir(parents=True)
+        (d / "file-name.md").write_text('---\nname: "other"\ndescription: "d"\ntype: "user"\n---\n\nhi\n')
+        self.assertIn("- file-name [global", mem.tool_search({"project_path": str(self.proj)}))
+        self.assertIn("hi", mem.tool_get({"name": "file-name", "scope": "global"}))
+
+    def test_type_errors_name_the_received_type(self):
+        with self.assertRaisesRegex(mem.ToolError, "body must be a string, got number"):
+            self.save("x", body=5)
+        with self.assertRaisesRegex(mem.ToolError, "project_path must be a string, got array"):
+            mem.tool_search({"project_path": ["a"]})
+        with self.assertRaisesRegex(mem.ToolError, "scope must be a string .*got object"):
+            mem.tool_get({"name": "x", "scope": {}})
+
+    def test_lone_surrogates_rejected(self):
+        for field in ("body", "description"):
+            with self.assertRaisesRegex(mem.ToolError, "UTF-8", msg=field):
+                self.save("x", **{field: "a\ud800"})
+        with self.assertRaisesRegex(mem.ToolError, "UTF-8"):
+            self.save("a\ud800")
+        with self.assertRaisesRegex(mem.ToolError, "UTF-8"):
+            mem.tool_search({"query": "\udc80", "project_path": str(self.proj)})
+
+    def test_write_is_fsynced(self):
+        calls = []
+        real = mem.os.fsync
+        mem.os.fsync = lambda fd: (calls.append(fd), real(fd))
+        try:
+            self.save("synced")
+        finally:
+            mem.os.fsync = real
+        self.assertGreaterEqual(len(calls), 2)  # file and dir
+
+
+class SearchTests(StoreTestCase):
+    def test_compact_is_default_and_save_reports_project(self):
+        out = self.save("alpha", body="word " * 200)
+        self.assertIn(f"Project: {self.proj}", out)
+        self.assertIn("(key ", out)
+        hits = mem.tool_search({"query": "word", "project_path": str(self.proj)})
+        self.assertLess(len(hits), 600)
+        self.assertNotIn("## ", hits)
+
+    def test_listing_is_capped(self):
+        for i in range(mem.MAX_LISTING + 5):
+            self.save(f"n-{i}")
+        out = mem.tool_search({"project_path": str(self.proj)})
+        self.assertEqual(out.count("\n- "), mem.MAX_LISTING)
+        self.assertIn("5 more; pass a query", out)
+
+    def test_word_prefix_matching_and_separators(self):
+        self.save("servers", body="how to start the dev server")
+        self.save("unhappy", body="the user was unhappy")
+        args = {"project_path": str(self.proj)}
+        self.assertIn("servers", mem.tool_search({**args, "query": "dev-server"}))
+        self.assertIn("servers", mem.tool_search({**args, "query": "dev_serv"}))
+        self.assertIn("No matching", mem.tool_search({**args, "query": "happy"}))
+
+    def test_ties_break_by_most_recent(self):
+        d = self.store / "global"
+        d.mkdir(parents=True)
+        for name, day in (("old-one", "2020-01-01"), ("new-one", "2025-01-01")):
+            (d / f"{name}.md").write_text(f'---\nname: "{name}"\ndescription: "d"\ntype: "user"\n'
+                                          f'updated: "{day}T00:00:00Z"\n---\n\nshared topic\n')
+        out = mem.tool_search({"query": "topic", "project_path": str(self.proj)})
+        self.assertLess(out.index("new-one"), out.index("old-one"))
+        self.assertIn("updated 2025-01-01", out)
+
+
+class ProtocolTests(StoreTestCase):
+    run_server = StdioTests.run_server
+
+    def test_responses_ignored_and_batches_answered(self):
+        call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                "params": {"name": "save", "arguments": {"name": "x", "description": "d", "type": "user",
+                                                         "body": "\ud800", "project_path": str(self.proj)}}}
+        out, _ = self.run_server(
+            json.dumps({"jsonrpc": "2.0", "id": 9, "result": {}}),
+            json.dumps([{"jsonrpc": "2.0", "id": 1, "method": "ping"},
+                        {"jsonrpc": "2.0", "method": "notifications/initialized"}, call]),
+            json.dumps([{"jsonrpc": "2.0", "method": "notifications/initialized"}]),
+            json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                        "params": {"name": "search", "arguments": {"project_path": 7}}}),
+            json.dumps([]))
+        self.assertEqual(len(out), 3, out)
+        batch = out[0]
+        self.assertEqual([r["id"] for r in batch], [1, 2])
+        self.assertTrue(batch[1]["result"]["isError"])
+        self.assertIn("UTF-8", batch[1]["result"]["content"][0]["text"])
+        self.assertTrue(out[1]["result"]["isError"])
+        self.assertIn("got number", out[1]["result"]["content"][0]["text"])
+        self.assertEqual(out[2]["error"]["code"], -32600)
+
+    def test_schemas_are_described_and_closed(self):
+        for t in mem.TOOLS:
+            schema = t["inputSchema"]
+            self.assertIs(schema["additionalProperties"], False, t["name"])
+            for prop, spec in schema["properties"].items():
+                self.assertTrue(spec.get("description"), f"{t['name']}.{prop}")
+            self.assertIn("annotations", t)
+        ann = {t["name"]: t["annotations"] for t in mem.TOOLS}
+        self.assertTrue(ann["search"]["readOnlyHint"] and ann["get"]["readOnlyHint"])
+        self.assertTrue(ann["forget"]["destructiveHint"])
+
+
+class ImportMismatchTests(StoreTestCase):
+    def test_subfolder_slug_is_reported(self):
+        repo = self.tmp / "repo"
+        (repo / "sub").mkdir(parents=True)
+        git(repo, "init", "-q")
+        claude = self.tmp / "home" / ".claude"
+        mdir = claude / "projects" / mem.slugify_path(str(repo / "sub")) / "memory"
+        mdir.mkdir(parents=True)
+        (mdir / "fact.md").write_text("---\nname: fact\ndescription: d\ntype: project\n---\n\nx\n")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            mem.import_claude(True, claude)
+        self.assertIn(f"is inside project {repo}", buf.getvalue())
+
+
+class StoreRootAgreementTests(unittest.TestCase):
+    def test_server_and_installer_agree(self):
+        bin_path = SERVER.parent.parent.parent / "bin" / "agent-setup"
+        loader = importlib.machinery.SourceFileLoader("agent_setup_store_root", str(bin_path))
+        inst = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(inst)
+        keys = ("AGENT_MEMORY_DIR", "XDG_DATA_HOME")
+        keep = {k: os.environ.get(k) for k in keys}
+        try:
+            for env in ({}, {"XDG_DATA_HOME": "/x/data"}, {"AGENT_MEMORY_DIR": "/x/mem", "XDG_DATA_HOME": "/x/d"}):
+                for k in keys:
+                    os.environ.pop(k, None)
+                os.environ.update(env)
+                self.assertEqual(mem.store_root(), inst.memory_store_root(), env)
+        finally:
+            for k, v in keep.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
 
 
 if __name__ == "__main__":

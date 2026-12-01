@@ -261,8 +261,13 @@ agent-setup sync                         # installs it now that it has folders
 It is selected like any other server (`agent-setup select --remove filesystem` drops it),
 but `sync` installs it only once folders are chosen; until then it prints how.
 `./install.sh` asks for the folders when the server is selected, or takes
-`--folders=~/Documents/Projects`. Choose narrow folders: `/` is refused, and the whole home
-folder gets a warning because it includes `~/.ssh` and `~/.config`. To change the folders
+`--folders=~/Documents/Projects`. Choose narrow folders: `/`, your home folder and any
+folder above it are refused (they include `~/.ssh` and `~/.config`) unless you pass
+`agent-setup folders --set ... --force`. Agents can read every file in the folders, including
+`.env` files and `.agents/*.local.json`, and Codex reads them without asking. The server runs
+with `--confine-roots`, so folders an agent app sends can only narrow your choice, and npx runs
+in `~/.local/state/agent-setup/filesystem-mcp`, so a repo's `.npmrc` can't change where the
+package comes from. To change the folders
 later, run `agent-setup folders --ask` again and restart open agent sessions; no re-sync
 is needed. A saved selection made before this server existed skips it until you run
 `agent-setup select --add filesystem`. It needs `npx` (Node 18+). `agent-setup doctor` reports both. Codex

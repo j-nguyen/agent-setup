@@ -13,6 +13,7 @@ from contextlib import redirect_stderr
 from pathlib import Path
 from unittest import mock
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # also run as `-m unittest tests.test_filesystem`
 import test_instructions_block as base
 from test_selection import FAKE_CLAUDE
 
@@ -62,10 +63,21 @@ class FoldersCommandTests(FilesystemCase):
                 self.assertEqual(r.returncode, 2)
                 self.assertIn(msg, r.stderr)
 
-    def test_whole_home_folder_warns(self):
-        r = self.cli("folders", "--set", "~")
+    def test_home_folder_and_its_parents_are_refused(self):
+        for raw in ("~", str(self.tmp)):
+            with self.subTest(raw=raw):
+                r = self.cli("folders", "--set", raw)
+                self.assertEqual(r.returncode, 2)
+                self.assertIn("whole home folder", r.stderr)
+
+    def test_home_folder_with_force_warns(self):
+        r = self.cli("folders", "--set", "~", "--force")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("warning: your whole home folder", r.stdout)
+
+    def test_saving_folders_notes_secrets_are_readable(self):
+        r = self.cli("folders", "--set", str(self.projects))
+        self.assertIn(".env files", r.stdout)
 
     def test_if_selected_does_nothing_when_not_selected(self):
         self.cli("select", "--only", "memory")
@@ -134,9 +146,9 @@ class LauncherTests(FilesystemCase):
 
     def test_command_is_read_only_and_pinned(self):
         cmd = launcher.command("/usr/bin/npx", ["/a", "--b"])
-        self.assertEqual(cmd[:4], ["/usr/bin/npx", "-y", launcher.PACKAGE, "--read-only"])
+        self.assertEqual(cmd[:5], ["/usr/bin/npx", "-y", launcher.PACKAGE, "--read-only", "--confine-roots"])
         self.assertRegex(launcher.PACKAGE, r"@\d+\.\d+\.\d+$")
-        self.assertEqual(cmd[4:], ["--", "/a", "--b"])  # `--` keeps folder names from being flags
+        self.assertEqual(cmd[5:], ["--", "/a", "--b"])  # `--` keeps folder names from being flags
 
     def test_no_folders_exits_with_the_fix(self):
         err = io.StringIO()
@@ -156,10 +168,15 @@ class LauncherTests(FilesystemCase):
         self.write_config([str(self.projects), str(self.tmp / "gone")])
         err = io.StringIO()
         with mock.patch.object(launcher.shutil, "which", return_value="/x/npx"), \
+                mock.patch.object(launcher.os, "chdir") as chdir, \
                 mock.patch.object(launcher.os, "execv") as execv, redirect_stderr(err):
             launcher.main()
         execv.assert_called_once_with("/x/npx", launcher.command("/x/npx", [str(self.projects)]))
         self.assertIn("skipping", err.getvalue())
+        # npx runs outside any repo, so a project's .npmrc or node_modules can't change what it fetches
+        chdir.assert_called_once_with(launcher.work_dir())
+        self.assertTrue(launcher.work_dir().is_dir())
+        self.assertNotIn(str(self.projects), str(launcher.work_dir()))
 
     def test_missing_npx_exits_with_the_fix(self):
         self.write_config([str(self.projects)])

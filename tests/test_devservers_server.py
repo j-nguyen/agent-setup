@@ -338,6 +338,7 @@ class ConfigureTests(DevCase):
         before = set(p.name for p in self.repo.iterdir())
         out = self.call("configure", config=self.server_cfg(), scope="team")
         self.assertIn("trusted", out)
+        self.assertIn("user approved", out)
         self.assertEqual(json.loads((self.repo / ".agents" / dev.TEAM_FILE).read_text()), self.server_cfg())
         self.assertEqual(set(p.name for p in self.repo.iterdir()) - before, {".agents"})
         self.assertEqual(sorted(p.name for p in (self.repo / ".agents").iterdir()), [dev.TEAM_FILE])
@@ -512,9 +513,39 @@ class LifecycleTests(DevCase):
         ctx_wt = dev.resolve(str(wt))
         self.assertEqual(json.loads((ctx_wt.pdir / "slots.json").read_text()), {str(wt): 1})
         git(self.repo, "worktree", "remove", "--force", str(wt))
-        self.jcall("status")
-        self.assertEqual(list((ctx_wt.pdir / "instances").glob("*.json")), [])
+        self.jcall("status")  # the server still runs: TERM it, keep its record and slot until it is gone
+        self.assertEqual(json.loads((ctx_wt.pdir / "slots.json").read_text()), {str(wt): 1})
+        recs = [json.loads(f.read_text()) for f in (ctx_wt.pdir / "instances").glob("*.json")]
+        self.assertEqual([r["stopping"]["reason"] for r in recs], ["orphaned"])
+
+        def dropped():
+            self.jcall("status")
+            return not list((ctx_wt.pdir / "instances").glob("*.json"))
+        self.assertTrue(wait_until(dropped))
+        self.assertFalse(self.alive(recs[0]["pid"]))
         self.assertEqual(json.loads((ctx_wt.pdir / "slots.json").read_text()), {})
+
+    def test_orphan_that_ignores_term_is_killed_after_stop_timeout(self):
+        stubborn = py("import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(120)")
+        self.write_config(self.server_cfg(run=stubborn, stop_timeout=1), commit=True)
+        wt = self.add_worktree("wt1")
+        self.trust()
+        rec = self.jcall("start", wt)
+        time.sleep(0.5)  # let the child install its handler
+        pdir = dev.resolve(str(wt)).pdir
+        git(self.repo, "worktree", "remove", "--force", str(wt))
+        self.jcall("status")
+        time.sleep(0.5)
+        group = {"pid": rec["pid"], "pgid": rec["pid"]}
+        self.assertTrue(dev.group_alive(group), "TERM is ignored")
+        self.assertIn(str(wt), json.loads((pdir / "slots.json").read_text()))
+
+        def dropped():
+            self.jcall("status")
+            return not list((pdir / "instances").glob("*.json"))
+        self.assertTrue(wait_until(dropped, timeout=10))
+        self.assertFalse(dev.group_alive(group))
+        self.assertEqual(json.loads((pdir / "slots.json").read_text()), {})
 
     def test_max_running_counts_servers_across_worktrees(self):
         cfg = {"max_running": 1, "servers": {"a": {"run": SLEEP, "default": True}, "b": {"run": SLEEP}}}
@@ -593,63 +624,107 @@ class LifecycleTests(DevCase):
 
 
 class LockTests(DevCase):
-    def test_dead_owner_is_taken_over(self):
-        pdir = self.state / "p"
-        (pdir / "lock").mkdir(parents=True)
-        (pdir / "lock" / "owner").write_text("999999999 -\n")
-        with dev.project_lock(pdir):
-            self.assertEqual((pdir / "lock" / "owner").read_text().split()[0], str(os.getpid()))
-        self.assertFalse((pdir / "lock").exists())
-        self.assertEqual([p.name for p in pdir.iterdir()], [])
+    def hold_in_child(self, pdir: Path) -> subprocess.Popen:
+        code = ("import fcntl,os,sys,time; fd=os.open(sys.argv[1], os.O_RDWR|os.O_CREAT); "
+                "fcntl.flock(fd, fcntl.LOCK_EX); print('held', flush=True); time.sleep(60)")
+        pdir.mkdir(parents=True, exist_ok=True)
+        child = subprocess.Popen([sys.executable, "-c", code, str(pdir / dev.LOCK_FILE)], stdout=subprocess.PIPE,
+                                 text=True, stdin=subprocess.DEVNULL)
+        self.addCleanup(child.stdout.close)
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        self.assertEqual(child.stdout.readline().strip(), "held")
+        return child
 
-    def test_live_owner_blocks_then_times_out(self):
+    def test_live_holder_blocks_then_times_out_and_dead_holder_releases(self):
         pdir = self.state / "p"
-        (pdir / "lock").mkdir(parents=True)
-        (pdir / "lock" / "owner").write_text(f"{os.getpid()} -\n")
+        child = self.hold_in_child(pdir)
         with mock.patch.object(dev, "LOCK_WAIT", 0.3), self.assertRaises(dev.ToolError):
             with dev.project_lock(pdir):
                 self.fail("must not get the lock")
-        self.assertTrue((pdir / "lock").exists())
+        child.kill()  # the kernel drops the lock with its holder: no stale-lock guessing
+        child.wait()
+        with dev.project_lock(pdir):
+            pass
 
-    def test_ownerless_fresh_lock_waits_old_one_is_stale(self):
+    def test_waiter_gets_the_lock_when_the_holder_releases(self):
+        pdir = self.state / "p"
+        child = self.hold_in_child(pdir)
+        killer = __import__("threading").Timer(0.3, child.kill)
+        killer.start()
+        self.addCleanup(killer.cancel)
+        with dev.project_lock(pdir):
+            pass
+
+    def test_old_lock_directory_does_not_block(self):
         pdir = self.state / "p"
         (pdir / "lock").mkdir(parents=True)
-        with mock.patch.object(dev, "LOCK_WAIT", 0.2), self.assertRaises(dev.ToolError):
-            with dev.project_lock(pdir):
-                pass
-        old = time.time() - 60
-        os.utime(pdir / "lock", (old, old))
-        with dev.project_lock(pdir):
+        (pdir / "lock" / "owner").write_text(f"{os.getpid()} -\n")  # a live owner, in the old format
+        with mock.patch.object(dev, "LOCK_WAIT", 0.3), dev.project_lock(pdir):
             pass
 
     def test_lock_is_not_held_while_a_command_runs(self):
         self.setup_trusted(self.server_cfg())
         self.jcall("start")
         ctx = dev.resolve(str(self.repo))
-        self.assertFalse((ctx.pdir / "lock").exists())
-        with dev.project_lock(ctx.pdir):  # another call can take it while the server runs
+        with mock.patch.object(dev, "LOCK_WAIT", 0.3), dev.project_lock(ctx.pdir):
             pass
 
     def test_lock_released_when_body_raises(self):
         pdir = self.state / "p"
         with self.assertRaises(RuntimeError), dev.project_lock(pdir):
             raise RuntimeError("x")
-        self.assertFalse((pdir / "lock").exists())
+        with mock.patch.object(dev, "LOCK_WAIT", 0.3), dev.project_lock(pdir):
+            pass
 
-    def test_slow_ps_runs_once_and_not_while_the_lock_has_no_owner(self):
+    def test_lock_fd_is_not_inherited(self):
         pdir = self.state / "p"
-        calls = []
+        with dev.project_lock(pdir):
+            out = subprocess.run(["sh", "-c", "ls -l /proc/$$/fd 2>/dev/null"], capture_output=True, text=True,
+                                 close_fds=False).stdout
+        self.assertNotIn(dev.LOCK_FILE, out)
 
-        def slow_token(pid):
-            calls.append(pid)
-            time.sleep(0.2)
-            return "tok"
+    def test_trust_record_takes_the_project_lock(self):
+        self.write_config(self.server_cfg())
+        ctx = dev.resolve(str(self.repo))
+        with mock.patch.object(dev, "LOCK_WAIT", 0.3):
+            with dev.project_lock(ctx.pdir), self.assertRaises(dev.ToolError):
+                dev.trust_record(ctx, dev.load_config(ctx))
+            self.assertFalse(dev.trust_file(ctx).exists())
+            dev.trust_record(ctx, dev.load_config(ctx))
+        self.assertTrue(dev.is_trusted(ctx, dev.load_config(ctx)))
 
-        with mock.patch.object(dev, "_OWN_TOKEN", None), mock.patch.object(dev, "start_token", slow_token):
-            for _ in range(2):
-                with dev.project_lock(pdir):
-                    self.assertEqual((pdir / "lock" / "owner").read_text(), f"{os.getpid()} tok\n")
-        self.assertEqual(calls, [os.getpid()])
+
+class ProjectDirTests(DevCase):
+    def test_roots_with_the_same_slug_get_separate_state(self):
+        a, b = self.tmp / "my.app", self.tmp / "my_app"
+        a.mkdir()
+        b.mkdir()
+        pa, pb = dev.resolve(str(a)).pdir, dev.resolve(str(b)).pdir
+        self.assertEqual(pa.name, dev.slugify_path(str(a)))
+        self.assertNotEqual(pa, pb)
+        self.assertTrue(pb.name.startswith(dev.slugify_path(str(b)) + "-"))
+        self.assertEqual((pb / dev.ROOT_MARKER).read_text().strip(), str(b))
+        self.assertEqual(dev.resolve(str(a)).pdir, pa)  # stable
+        self.assertEqual(dev.resolve(str(b)).pdir, pb)
+
+    def test_unmarked_old_dir_is_adopted(self):
+        old = self.state / dev.slugify_path(str(self.repo))
+        old.mkdir(parents=True)
+        (old / "slots.json").write_text("{}")
+        ctx = dev.resolve(str(self.repo))
+        self.assertEqual(ctx.pdir, old)
+        self.assertEqual((old / dev.ROOT_MARKER).read_text().strip(), str(self.repo))
+
+    def test_old_dir_of_another_root_is_not_adopted(self):
+        other = self.tmp / "my.app"
+        mine = self.tmp / "my_app"
+        mine.mkdir()
+        old = self.state / dev.slugify_path(str(other))
+        old.mkdir(parents=True)
+        (old / "project.json").write_text(json.dumps({"root": str(other)}))
+        self.assertNotEqual(dev.resolve(str(mine)).pdir, old)
+        self.assertFalse((old / dev.ROOT_MARKER).exists())
 
 
 def ipv6_loopback() -> bool:
@@ -677,7 +752,6 @@ class ZombieTests(unittest.TestCase):
 
     def test_zombie_counts_as_stopped(self):
         pid = self.zombie(own_group=True)
-        self.assertFalse(dev.pid_alive(pid, None))
         self.assertFalse(dev.group_alive({"pid": pid, "pgid": pid}))
 
     def test_group_with_a_running_member_is_alive(self):
@@ -971,6 +1045,108 @@ HTTPServer(("127.0.0.1", int(os.environ["PORT"])), Handler).serve_forever()
         (self.repo / "api-ready").touch()
         self.assertEqual(self.jcall("wait_ready", timeout_sec=3)["result"], "ready")
 
+    def test_ready_line_after_more_than_8_mb_and_ready_at_is_stored(self):
+        rec = self.started(ready={"log": r"Listening on (?P<APP_PORT>\d+)"})
+        self.append(rec, ("x" * 1023 + "\n") * (9 * 1024) + "Listening on 4567\n")
+        self.assertEqual(self.jcall("wait_ready", timeout_sec=5)["result"], "ready")
+        data = json.loads(dev.instance_path(dev.resolve(str(self.repo)), "dev").read_text())
+        self.assertTrue(data["ready_at"])
+        self.assertEqual(data["captured"], {"APP_PORT": 4567})
+        with mock.patch.object(dev, "scan_log", side_effect=AssertionError("rescanned")):
+            self.assertTrue(self.jcall("status")["instances"][0]["ready"])
+
+    def test_ready_scan_reads_only_new_bytes(self):
+        rec = self.started(ready={"log": "READY"})
+        self.append(rec, "noise\n" * 1000 + "partial READ")
+        self.assertEqual(self.jcall("wait_ready", timeout_sec=1)["result"], "waiting")
+        path = dev.instance_path(dev.resolve(str(self.repo)), "dev")
+        scanned = json.loads(path.read_text())["log_scanned"]
+        self.assertEqual(scanned, len("noise\n") * 1000)  # the incomplete line is read again
+        seen = []
+        real_scan = dev.scan_log
+
+        def spy(r, rx):
+            seen.append(r.get("log_scanned"))
+            return real_scan(r, rx)
+        self.append(rec, "Y\n")
+        with mock.patch.object(dev, "scan_log", spy):
+            self.assertEqual(self.jcall("wait_ready", timeout_sec=5)["result"], "ready")
+        self.assertEqual(seen[0], scanned)
+
+    def test_ready_line_without_newline_matches(self):
+        self.started(run=py("import sys,time; sys.stdout.write('ready> '); sys.stdout.flush(); time.sleep(120)"),
+                     ready={"log": "ready>"})
+        self.assertEqual(self.jcall("wait_ready", timeout_sec=10)["result"], "ready")
+
+    def test_big_log_is_copy_truncated_and_cursors_stay_valid(self):
+        rec = self.started(ready={"log": "never"})
+        ctx = dev.resolve(str(self.repo))
+        self.append(rec, "a\n" * 600)
+        _, cur, _ = self.logs()
+        self.assertEqual(cur, f"{rec['run_id']}:1200")
+        with mock.patch.object(dev, "LOG_CAP", 1000):
+            with dev.locked(ctx):
+                pass
+        self.assertEqual(os.path.getsize(rec["log"]), 0)
+        self.assertEqual(os.path.getsize(rec["log"] + ".rotated"), 1200)
+        data = json.loads(dev.instance_path(ctx, "dev").read_text())
+        self.assertEqual(data["log_base"], 1200)
+        self.append(rec, "after\n")
+        self.assertEqual(self.logs(since=cur)[0], ["after"])
+        lines, cur2, _ = self.logs()
+        self.assertEqual((lines, cur2), (["after"], f"{rec['run_id']}:1206"))
+        self.assertEqual(self.logs(since=cur2)[0], [])
+        self.append(rec, "never mind\n")
+        self.assertEqual(self.jcall("wait_ready", timeout_sec=3)["result"], "ready")
+
+    def test_child_output_after_truncation_starts_at_the_beginning(self):
+        code = "import time\nfor i in range(400):\n    print('line', i, flush=True); time.sleep(0.01)\ntime.sleep(120)"
+        rec = self.started(run=py(code))
+        ctx = dev.resolve(str(self.repo))
+        wait_until(lambda: os.path.getsize(rec["log"]) > 1000)
+        with mock.patch.object(dev, "LOG_CAP", 1000), dev.locked(ctx):
+            pass
+        wait_until(lambda: b"line 399" in Path(rec["log"]).read_bytes())
+        self.assertNotIn(b"\0", Path(rec["log"]).read_bytes())  # O_APPEND: no hole of zeros
+        moved = os.path.getsize(rec["log"] + ".rotated")
+        self.assertGreater(moved, 1000)
+        self.assertLessEqual(moved + os.path.getsize(rec["log"]), 3490)  # every line is in one of the two
+
+    def test_describe_has_url_and_replies_are_compact(self):
+        port = free_port()
+        cfg = self.server_cfg()
+        cfg["ports"] = {"PORT": port}
+        self.setup_trusted(cfg)
+        text = self.call("start")
+        self.assertNotIn("\n", text)
+        self.assertEqual(json.loads(text)["url"], f"http://127.0.0.1:{port}")
+        self.assertEqual(dev.primary_port({"ports": {"A": 1, "PORT": 2}}), 2)
+        self.assertEqual(dev.primary_port({"ports": {"A": 1, "B": 2}, "ready": {"port": "B"}}), 2)
+        self.assertIsNone(dev.primary_port({"ports": {"A": 1, "B": 2}}))
+
+    def test_default_wait_stays_under_client_timeouts(self):
+        self.assertEqual(dev.DEFAULT_WAIT, 25)
+        self.assertEqual(dev.MAX_WAIT, 240)
+        self.started(ready={"log": "never appears"})
+        with mock.patch.object(dev, "DEFAULT_WAIT", 1):
+            self.assertEqual(self.jcall("wait_ready")["result"], "waiting")
+
+    def test_start_and_restart_with_wait_return_the_wait_ready_result(self):
+        code = "import time; time.sleep(0.3); print('up', flush=True); time.sleep(120)"
+        self.setup_trusted(self.server_cfg(run=py(code), ready={"log": "^up$"}))
+        out = self.jcall("start", wait=10)
+        self.assertEqual((out["start"], out["result"]), ("started", "ready"))
+        out = self.jcall("restart", wait=10)
+        self.assertEqual((out["start"], out["result"]), ("restarted", "ready"))
+        self.assertIn("stop", out)
+        self.jcall("stop")
+        self.setup_trusted(self.server_cfg(run="echo crash; exit 4"))
+        out = self.jcall("start", wait=10)
+        self.assertEqual((out["result"], out["last_exit"]["code"]), ("exited", 4))
+        self.assertIn("crash", out["last_lines"])
+        self.assertIn("wait", self.err("start", wait=-1))
+        self.assertEqual(self.jcall("start")["result"], "started")  # no wait: the old reply
+
     def test_remote_http_probe_urls_are_rejected(self):
         for path in ("https://example.com/", "//example.com/", "/has space", "/\n"):
             cfg = self.server_cfg(ready={"http": [{"port": 3000, "path": path}]})
@@ -1170,6 +1346,23 @@ class SetupTests(DevCase):
         f.write_text(json.dumps(cfg))
         self.trust()
         self.assertIn("config changed", self.err("start"))
+
+    def test_setup_that_rewrites_a_lockfile_completes(self):
+        (self.repo / "package-lock.json").write_text("{}")
+        self.setup_trusted(self.default_cfg(install="echo '{\"v\": 2}' > package-lock.json"))
+        self.assertEqual(self.run_setup()["done"]["result"], "ready")
+        self.assertEqual(self.jcall("start")["result"], "started")
+
+    def test_symlinked_env_file_is_not_followed(self):
+        outside = self.tmp / "outside.txt"
+        outside.write_text("precious\n")
+        wt = self.add_worktree("wt1")
+        (wt / dev.ENV_FILE).symlink_to(outside)
+        self.setup_trusted(self.default_cfg(), where=wt)
+        out = self.jcall("setup", wt)
+        self.assertIn(f"skip {dev.ENV_FILE}: is a symlink", out["notes"])
+        self.assertEqual(outside.read_text(), "precious\n")
+        self.assertTrue((wt / dev.ENV_FILE).is_symlink())
 
     def test_config_without_setup_starts_directly(self):
         self.setup_trusted(self.server_cfg())

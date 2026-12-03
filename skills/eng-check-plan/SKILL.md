@@ -30,12 +30,24 @@ none, offer eng-plan.
 Look for `<work dir>/<key>-discovery.md`. If the plan isn't Accepted, the critic still
 runs, but say the user must accept it before it can pass.
 
+**Re-check.** Step 5 keeps a copy of each plan that passes in `<work dir>/checked/`. If
+that folder has a copy of this plan, write the change since the pass to a diff file.
+Fill in the literal paths:
+
+```sh
+diff -u <work dir>/checked/<plan file name> <plan> > <work dir>/checked/<plan file name>.diff
+```
+
+Pass that diff file to the critic. It then checks only what changed. With no copy, or
+an empty diff, write `none: full check`.
+
 ## 2. Delegate to the critic
 
 ```
 Repository: <absolute path>
 Plan file: <path>   (read it in full)
 Discovery file: <absolute path, or "none">
+Changed since last pass: <diff file path, or "none: full check">
 Today's date: <YYYY-MM-DD>
 Return the report in the format from your instructions.
 ```
@@ -86,7 +98,19 @@ sed '/^## Deviation log/,$d' <plan> | grep -vE '^\*\*(Status|Checked):\*\*' | sh
 (fill in the literal plan path), then put the line `**Checked:** Passed <YYYY-MM-DD> (<printed hash>)` directly under the
 `**Status:**` line (replace an existing `**Checked:**` line). The hash covers everything
 above the Deviation log except the Status and Checked lines, so eng-implement sees a
-later design edit as stale, but logging a deviation doesn't force a re-check.
+later design edit as stale, but logging a deviation doesn't force a re-check. Then
+keep a copy for the next re-check, with the literal paths filled in:
+
+```sh
+mkdir -p <work dir>/checked && cp <plan> <work dir>/checked/<plan file name>
+```
+
+**Only this step writes the `**Checked:**` line**, and only right after a critic run
+in this turn with no Blocking objections left. Never compute the hash or write the line
+at any other time. That includes after you or the user edit the plan, after you apply
+an objection's fix, and after a wording change. Any edit above the Deviation log needs
+a new check. A re-check only reads the diff, so it is quick. Run it instead of
+updating the line by hand.
 
 If there are Blocking objections, offer to revise the plan with eng-plan (pass the
 objections as the revision request), then run this skill again. If the plan isn't

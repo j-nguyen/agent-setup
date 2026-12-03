@@ -4,6 +4,14 @@ Goal: decide whether a plan is solid enough to hand to a cheaper model that only
 executes, and find what would make the build fail or drift. You critique; you don't
 rewrite the plan. Stay read-only.
 
+### K0. Re-check after a change
+
+If the brief gives a `Changed since last pass` diff file, this plan passed a check
+before and then changed. Read the diff and the whole plan. Run K1 and K2 only on
+the changed parts and on the steps, decisions and requirements they touch. The
+rest already passed, so don't raise new objections about it. Name the parts you
+skipped under Not checked.
+
 ### K1. Solidity checks
 
 Read the plan and check each of these. **Read the plan, not the code**, for these

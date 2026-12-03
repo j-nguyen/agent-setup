@@ -59,8 +59,11 @@ said to just run the review.
   test database may be queried, or a standing permission says so (`.agents/rules.local.md`
   at the repo root, in a worktree also the main checkout's; saved preferences). It
   covers only the worktree's own local database. Pass how to connect (the env var
-  name, never the value). If the `postgres` MCP server is installed and the project has
-  `.agents/postgres.local.json`, say `permitted: local/dev DB via postgres MCP`. If
+  name, never the value). If the `postgres` MCP server is installed and
+  `.agents/postgres.local.json` exists in the worktree or, in a worktree, in the main
+  checkout, say `permitted: local/dev DB via postgres MCP`. The server reads the main
+  checkout's file when the worktree has none, so a missing worktree copy is not a reason
+  to deny access. If
   there's no permission and the change touches queries, ask in the same message as the
   spec question. Otherwise don't allow it.
 - **Passes**: all by default. If the user asked for some kinds only, list those: `bugs`,
@@ -74,6 +77,13 @@ said to just run the review.
 - **Paths**: files or directories to limit to, else "whole change".
 - **Quick**: if asked, note it; step 5 is skipped.
 - **Focus**: anything else the user asked to emphasize or skip.
+- **UI guidelines**: list the changed UI files: `.tsx`, `.jsx`, `.vue`, `.svelte`,
+  `.css`, `.scss` and `.html`, minus tests and stories. If there are any, look for React
+  or web UI guideline skills. Check the skills your tool lists, and the
+  `.agents/skills/` and `.claude/skills/` folders at the repo root. Match names such as
+  `vercel-react-best-practices` and `web-design-guidelines`. Each match runs in step 4b.
+  Skip this when there are no UI files or no such skills, when the user scoped the
+  review to other passes, or when they said to skip it.
 
 ## 4. Delegate
 
@@ -114,6 +124,23 @@ same spec, then merge the reports and remove duplicates. On Codex, spawn all the
 first, then wait on them together (`wait_agent` with every id in `targets`, again with
 the ones still running).
 
+## 4b. Run the UI guideline skills
+
+For each UI guideline skill from step 3, start one subagent alongside the
+`code-reviewer`, so they run in parallel. Use a general-purpose subagent that can read
+files and fetch web pages, because some guideline skills fetch their rules. Brief:
+
+```
+Follow the skill at <absolute path to its SKILL.md>, read-only.
+Repository: <absolute path>
+Review only these changed UI files: <list>
+Report each finding as: file:line · rule · problem (≤15 words) · fix (≤15 words).
+Don't edit any file. End with the line: *Checked with <skill name>.*
+```
+
+If your tool can't start subagents, follow each skill yourself after the review. These
+findings don't change the code-reviewer's verdict, and they don't go to the verifier.
+
 ## 5. Verify the serious findings
 
 Send the **High** and **Medium security** findings that have **no `**Proof:**` line** (a
@@ -152,16 +179,21 @@ Relay a short version; the user can ask for the rest. Without an introduction, s
   that the verifier disputes it, then its stamp line, copied exactly. Show its full table
   only with the full report. Never drop or move a stamp. If every finding behind
   "Changes requested" was refuted, say the verdict may not hold. Don't delete findings.
+- **Then add the UI guideline findings** from step 4b, one section per skill. Number them
+  `U1`, `U2` and so on across all skills, one line each:
+  `U1 · <skill> · file:line - <problem> → <fix>`. Then that skill's stamp line, copied
+  exactly. If a skill found nothing, say so in one line.
 - **Stage index only with a key.** If there is no ticket or plan key, skip it (a standalone
   review needs no stage file). Otherwise write `<work dir>/<key>-review.md` with
   `mkdir -p <work dir> && cat > <work dir>/<key>-review.md <<'EOF'` … `EOF`
   (plain: no variables; fill in the work dir's absolute path; it creates the folder and
   writes the file in one call), containing only: `**Verdict:**`, `**HEAD:**` (from the gather),
   one line per finding (`F1 · High · category · file:line · ≤10 words`), the Worth
-  fixing line, the verifier's result in one line, and both stamp lines. About 10 lines:
+  fixing line, the verifier's result in one line, one line with the UI guideline finding
+  count per skill, and the stamp lines. About 10 lines:
   it is an index, not a copy of the relay; don't write the same text twice. Don't read it
   back. The key is the
   lowercase ticket ID, else a kebab-case slug of the ticket title (eng-plan reuses it as
   the plan slug). eng-handoff reads it.
-- **Don't change any code.** Offer to fix the "Worth fixing" findings, and offer
+- **Don't change any code.** Offer to fix the "Worth fixing" findings and any UI guideline findings, and offer
   eng-handoff to draft the PR text. Post PR comments only if explicitly asked.

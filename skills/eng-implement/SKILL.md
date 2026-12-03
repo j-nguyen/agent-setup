@@ -45,7 +45,9 @@ holds exactly the hash printed first; otherwise it is stale.
 - **`stale`**: the plan is not Accepted, has no `**Checked:** Passed` line, or changed
   since the check. Say which, and offer: run eng-check-plan (it critiques the plan and
   records the pass), or revise it with eng-plan. Don't read the plan's body to judge
-  it; eng-check-plan owns those checks. If the user insists on going ahead without a
+  it; eng-check-plan owns those checks. Never write or update the `**Checked:**` line
+  yourself, even when the edit since the check was small. A re-check of only the
+  change is quick. If the user insists on going ahead without a
   check, implement on the main model from `references/implement.md` instead.
 
 ## 3. Prepare the workspace

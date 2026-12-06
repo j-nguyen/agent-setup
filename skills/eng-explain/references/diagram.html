@@ -1,0 +1,53 @@
+<!-- Diagram template for eng-explain. Copy the <style> block into the page head and
+     follow the markup. Sample content is from a real ticket; replace all of it. -->
+<style>
+.flow{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 6px}
+.flow .col{flex:1 1 0;min-width:110px;max-width:200px;display:flex;flex-direction:column;align-items:stretch;gap:6px}
+.flow .step{box-sizing:border-box;min-height:112px;padding:10px;border:1.5px solid #9ca3af;background:#f3f4f6;border-radius:10px;display:flex;flex-direction:column;gap:4px}
+.flow .step.new{border-color:#16a34a;background:#dcfce7}
+.flow .step.changed{border-color:#d97706;background:#fef3c7}
+.flow .step.removed{border-color:#dc2626;border-style:dashed;background:#fee2e2}
+.flow .who{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:#6b7280;overflow-wrap:anywhere}
+.flow .badge{font-size:10px;font-weight:700;color:#fff;background:#16a34a;border-radius:4px;padding:1px 5px;margin-right:4px;letter-spacing:0}
+.flow .changed .badge{background:#d97706}.flow .removed .badge{background:#dc2626}
+.flow .what{font-weight:600;line-height:1.3}
+.flow .detail{font-size:12px;color:#374151;line-height:1.35}
+.flow .arrow{flex:none;margin-top:44px;color:#6b7280;font-size:18px}
+.flow .exit{font-size:12px;color:#374151;text-align:center}
+.flow .exit span{display:block;border:1.5px dashed #9ca3af;border-radius:8px;padding:4px 6px;margin-top:2px;background:#fff}
+.legend{margin-top:10px;font-size:12px;color:#4b5563;display:flex;flex-wrap:wrap;gap:14px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;border:1.5px solid;vertical-align:-2px;margin-right:4px}
+</style>
+
+<div class="flow">
+  <div class="col">
+    <div class="step">
+      <div class="who">School</div>
+      <div class="what">Student joins roster</div>
+      <div class="detail">Has a BorderPass account. Day 0 starts here.</div>
+    </div>
+  </div>
+  <div class="arrow">&rarr;</div>
+  <div class="col">
+    <div class="step new">
+      <div class="who"><span class="badge">NEW</span>App &rarr; Student</div>
+      <div class="what">WhatsApp reminder</div>
+      <div class="detail">Day 21. Needs a phone and consent.</div>
+    </div>
+    <div class="exit">&darr;<span>Permit uploaded or opt-out &rarr; stop</span></div>
+  </div>
+  <div class="arrow">&rarr;</div>
+  <div class="col">
+    <div class="step">
+      <div class="who">Student</div>
+      <div class="what">Uploads study permit</div>
+      <div class="detail">The goal. Moves to permit expiry reminders.</div>
+    </div>
+  </div>
+</div>
+<div class="legend">
+  <span><i style="background:#dcfce7;border-color:#16a34a"></i>New</span>
+  <span><i style="background:#fef3c7;border-color:#d97706"></i>Changed</span>
+  <span><i style="background:#f3f4f6;border-color:#9ca3af"></i>Works like today</span>
+  <span><i style="background:#fff;border-color:#9ca3af;border-style:dashed"></i>Exit</span>
+</div>

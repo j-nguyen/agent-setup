@@ -7,6 +7,7 @@ description: >
   classifies bug, investigation or feature. For a bug or investigation it triages production logs with
   `log-investigator`, then reproduces with `debugger`. For a feature it delegates to `feasibility-scout`, after an
   optional production baseline of the existing feature it changes. Writes a discovery file.
+  To only understand a ticket ("explain PROJ-123", "what is this ticket asking?"), use eng-explain.
 ---
 
 # Discover a ticket
@@ -58,6 +59,9 @@ details. Don't open attachments needing authentication.
   "This changes <existing feature>. Check its production usage and errors first?" Skip
   step 3 for a new feature with no existing path, or for a chore.
 - **Unclear**: ask the user one question. Don't guess.
+
+If the user says they don't understand the ticket, offer eng-explain first and wait for
+their answer. If `<work dir>/<key>-explain.html` exists, tell the user its path.
 
 Mode: **verify-fix** if the user names a fix branch, PR or commit (target = the fix
 ref, base = where it merges); otherwise **reproduce**.

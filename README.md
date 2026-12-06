@@ -42,16 +42,22 @@ Python standard library.
 
 ## What's included
 
-The `eng-*` skills follow one flow: **Discover → Plan → Check plan → Implement →
+The `eng-*` skills follow one flow: **Explain (optional) → Discover → Plan → Check plan → Implement →
 Verify → Review → Handoff**. Each stage can be used alone and reads only the stage
 files that exist. Working files go in one folder per repo on your machine,
 `$AGENT_PLANS_DIR/<repo>/` (default `~/.local/state/agent-plans/<repo>/`), never in the
-repo: discovery, verify, review and design notes, ticket plans, UI mockups, the debugger's
+repo: ticket explainers, discovery, verify, review and design notes, ticket plans, UI mockups, the debugger's
 scratch (`debug/<key>/`) and recordings (`recordings/`). `<repo>` is the main checkout's
 folder name, so every worktree of a repo shares it. Nothing there goes to git, so there is
 nothing to ignore; eng-handoff offers to delete a ticket's files when it's done, and
 deleting the whole folder is always safe.
 
+- **`eng-explain` skill**: when a ticket is unclear, run it before eng-discover. It
+  fetches the ticket the way `eng-discover` does and reads just enough code to describe how
+  things work today. Then it writes one plain HTML file (`<work dir>/<key>-explain.html`).
+  The top says what the ticket asks for and what it's for. Then a simple diagram: one row of
+  4-6 steps, with new and changed steps highlighted. Below come the acceptance criteria, a rough
+  mock-up for a UI ticket, open questions and the ticket details. No subagent, and no code changes.
 - **`eng-discover` skill + `debugger` and `feasibility-scout` subagents**: give it a
   ticket: a Linear, GitHub, Jira or GitLab ID/URL, or paste the text. The skill fetches
   the ticket and its comments (MCP server, CLI or API, whichever is available) and

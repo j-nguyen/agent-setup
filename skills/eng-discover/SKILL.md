@@ -8,6 +8,7 @@ description: >
   `log-investigator`, then reproduces with `debugger`. For a feature it delegates to `feasibility-scout`, after an
   optional production baseline of the existing feature it changes. Writes a discovery file.
   To only understand a ticket ("explain PROJ-123", "what is this ticket asking?"), use eng-explain.
+  To write a new ticket, use eng-ticket.
 ---
 
 # Discover a ticket
@@ -34,6 +35,7 @@ python3 -c "import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-f
 ```
 
 - **Pasted text**: use it as-is. Fetch the comments only if you also have an ID and access.
+- **A ticket file** from eng-ticket (`<work dir>/<key>-ticket.md`): read it and use it as the ticket.
 - **An ID or URL**: work out the tracker, then follow the matching section of
   `references/trackers.md` (read only that section). Linear: `linear.app` URL.
   GitHub: `github.com/.../issues/<n>`, `#123`, `owner/repo#123`. Jira:

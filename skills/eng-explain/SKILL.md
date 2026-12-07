@@ -7,7 +7,8 @@ description: >
   supposed to work". Fetches the ticket (ID, URL or pasted text), says what it asks for and
   what it's for, and draws a simple diagram of how it should work, plus a rough mock-up for a
   UI ticket, in one plain HTML file. To check that a bug reproduces or that a feature can be
-  built, use eng-discover. For 2-3 design options, use ui-mockup.
+  built, use eng-discover. For 2-3 design options, use ui-mockup. To write a new ticket,
+  use eng-ticket.
 ---
 
 # Explain a ticket
@@ -32,6 +33,7 @@ python3 -c "import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-f
 ```
 
 - **Pasted text**: use it as-is.
+- **A ticket file** from eng-ticket (`<work dir>/<key>-ticket.md`): read it and use it as the ticket.
 - **An ID or URL**: work out the tracker, then follow the matching section of
   `../eng-discover/references/trackers.md` (read only that section). If your tools
   already include that tracker's MCP tools, skip the file's "see what's connected" check.

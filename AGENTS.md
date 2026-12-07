@@ -67,9 +67,9 @@ To remove everything: `./bin/agent-setup uninstall`, and only if the user asks.
 - When a skill starts a subagent, add that link to `requires.json` (for example
   `"skills/eng-review": ["agents/code-reviewer"]`). `validate` checks that the names exist.
   It cannot check that no link is missing.
-- The `eng-*` skills are the stages of one flow (explain, discover, plan, check-plan, implement, verify,
+- The `eng-*` skills are the stages of one flow (ticket, explain, discover, plan, check-plan, implement, verify,
   review, handoff). Coordinators write the stage files (`<key>-discovery.md`, `<key>-verify.md`,
-  `<key>-review.md`, `<key>-design.md`, `<key>-explain.html`) to the work dir outside the repo
+  `<key>-review.md`, `<key>-design.md`, `<key>-explain.html`, `<key>-ticket.md`) to the work dir outside the repo
   (`$AGENT_PLANS_DIR/<repo>/`); read-only subagents never write them. Scratch output (debug
   files, recordings, mockups) goes there too, never in the repo. Find it with `WORK_LS` in
   `bin/agent-setup` (copied into the skills; `validate` keeps the copies identical).

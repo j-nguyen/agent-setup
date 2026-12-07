@@ -42,16 +42,22 @@ Python standard library.
 
 ## What's included
 
-The `eng-*` skills follow one flow: **Explain (optional) → Discover → Plan → Check plan → Implement →
+The `eng-*` skills follow one flow: **Ticket (optional) → Explain (optional) → Discover → Plan → Check plan → Implement →
 Verify → Review → Handoff**. Each stage can be used alone and reads only the stage
 files that exist. Working files go in one folder per repo on your machine,
 `$AGENT_PLANS_DIR/<repo>/` (default `~/.local/state/agent-plans/<repo>/`), never in the
-repo: ticket explainers, discovery, verify, review and design notes, ticket plans, UI mockups, the debugger's
+repo: ticket drafts, ticket explainers, discovery, verify, review and design notes, ticket plans, UI mockups, the debugger's
 scratch (`debug/<key>/`) and recordings (`recordings/`). `<repo>` is the main checkout's
 folder name, so every worktree of a repo shares it. Nothing there goes to git, so there is
 nothing to ignore; eng-handoff offers to delete a ticket's files when it's done, and
 deleting the whole folder is always safe.
 
+- **`eng-ticket` skill**: writes one small ticket from a rough idea, a bug report, a Slack
+  thread, meeting notes or an error. The top is a plain summary that anyone can read (devs,
+  marketing, stakeholders), with "Done when" outcomes. Below it is a technical specification
+  and follow-up questions. It saves `<work dir>/<key>-ticket.md`, checks the tracker for
+  duplicates, and creates the ticket in Linear, GitHub, Jira or GitLab only after an
+  explicit yes. eng-explain and eng-discover can read the local file. No subagent.
 - **`eng-explain` skill**: when a ticket is unclear, run it before eng-discover. It
   fetches the ticket the way `eng-discover` does and reads just enough code to describe how
   things work today. Then it writes one plain HTML file (`<work dir>/<key>-explain.html`).

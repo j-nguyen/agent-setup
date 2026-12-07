@@ -59,5 +59,5 @@ looks right.
   `opencode mcp auth <name>`) open a browser. Tell the user to run them; don't try yourself.
 - **Secrets** never go in the repo. Reference environment variables (`env_from`,
   `bearer_token_env`, `headers_from_env`).
-- **Commits**: the repo is the user's; commit only when asked.
+- **Commits**: never commit, amend or push for the user (they sign their own commits); leave changes uncommitted unless they ask for that commit in this session.
 - After a sync, remind the user to restart open agent sessions to pick up new skills or subagents.

@@ -112,9 +112,11 @@ deleting the whole folder is always safe.
 - **`finding-verifier` subagent**: one independent skeptic that tries to disprove the
   claims of `code-reviewer`, `plan-critic` or `plan-reviewer`.
 - **`ui-mockup` skill**: before a UI change is planned, builds 2-3 design options in the
-  app's own look as one plain HTML file (`<work dir>/<key>-design.html`, opens in any
-  browser, works with any agent), takes feedback per labelled part, and saves the chosen
-  design to `<work dir>/<key>-design.md`, which eng-plan passes to the architect.
+  app's own look as clickable prototypes in one plain HTML file
+  (`<work dir>/<key>-design.html`, inline JS and fake data, opens in any browser, works
+  with any agent), each with "Try this" steps and a state switcher. It takes feedback per
+  labelled part and saves the chosen design and its behaviour to `<work dir>/<key>-design.md`,
+  which eng-plan passes to the architect.
 - **`record-feature` skill + `browser-recorder` subagent**: records a feature
   walkthrough from the current worktree, including uncommitted changes. Uses local
   Playwright scripts to save video, milestone screenshots, and checked outcomes;

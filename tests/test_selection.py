@@ -203,7 +203,8 @@ class SyncTests(SelectionCase):
         self.assertEqual(self.installed_agents(), ["code-reviewer", "finding-verifier"])
         self.assertNotIn("memory", self.codex_config() if (Path(self.env["CODEX_HOME"]) / "config.toml").exists()
                          else "")
-        self.assertFalse((Path(self.env["CODEX_HOME"]) / "AGENTS.md").exists())
+        # No MCP server is selected, so only the always-on git block is installed.
+        self.assertEqual(self.instructions(), self.m.load_instruction_block("git") + "\n")
         self.assertFalse(self.config()["selection"]["agents"]["code-reviewer"])
 
     def test_deselecting_removes_only_what_was_installed_for_it(self):
@@ -239,7 +240,10 @@ class SyncTests(SelectionCase):
         self.ok("sync", *TARGETS)
         self.ok("select", "--skip", "memory,devservers")
         self.ok("sync", *TARGETS)
-        self.assertNotIn("agent-setup", self.instructions())
+        after = self.instructions()
+        self.assertNotIn("agent-setup memory", after)
+        self.assertNotIn("agent-setup devservers", after)
+        self.assertIn("agent-setup git", after)  # not tied to a server, so it stays
 
     def test_new_items_are_skipped_with_yes_and_without_a_tty(self):
         self.ok("select", "--only", "eng-review")

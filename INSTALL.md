@@ -94,7 +94,9 @@ and runs the same command.
   `also installs agents/architect (needed by skills/eng-plan)`.
   The links are in `requires.json`. Your saved choice is not changed.
 - **Instruction blocks.** The `memory` and `devservers` blocks in each tool's instruction
-  file follow their MCP servers. Deselect a server and `sync` removes its block.
+  file follow their MCP servers. Deselect a server and `sync` removes its block. The `git`
+  block (from `shared/git-instructions.md`: agents never commit, amend or push for you)
+  is not tied to a server and is always installed.
 - **Trackers.** Tracker servers (`jira`, `gitlab`, `linear`) are not part of this choice.
   `agent-setup trackers` controls them.
 - **New items.** When a `git pull` adds an item that your choice does not mention, `sync`

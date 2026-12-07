@@ -89,4 +89,8 @@ To remove everything: `./bin/agent-setup uninstall`, and only if the user asks.
   (`python3 evals/run.py --cases …`; see `evals/README.md`) and compare with the
   previous results.
 - `bin/agent-setup` and `evals/run.py` use only the Python standard library. Keep it that way.
-- Commit only when the user asks.
+- **Never commit for the user.** Don't run `git commit`, `--amend`, `merge`, `rebase`, `push` or
+  anything that makes or rewrites a commit, unless the user asks for that commit in their own
+  words in this session: they sign their own commits, and agent commits break. Leave changes
+  uncommitted and say what changed. The same rule is installed into every agent from
+  `shared/git-instructions.md`; skills, subagents and plans must not add commit steps.

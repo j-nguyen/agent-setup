@@ -1128,7 +1128,14 @@ def sync_mcp(servers: list[dict], tools: list[str], old: dict, new: dict, dry: b
 # Managed instruction blocks: shared/<name>-instructions.md -> each tool's global
 # instruction file. Only the text between our markers is ever touched.
 # --------------------------------------------------------------------------- #
-INSTR_NAMES = ("memory", "devservers")
+INSTR_NAMES = ("git", "memory", "devservers")
+# Blocks that are not tied to an MCP server: always installed with the instruction files.
+ALWAYS_INSTR = ("git",)
+
+
+def instr_selected(name: str, servers: set[str] | list[str] | None) -> bool:
+    """Is this block installed? MCP blocks follow their server; ALWAYS_INSTR blocks always are."""
+    return servers is None or name in ALWAYS_INSTR or name in servers
 
 
 def instr_src(name: str) -> Path:
@@ -1205,7 +1212,7 @@ def read_text_exact(path: Path) -> str:
 def sync_instructions(tools: list[str], old: dict, new: dict, dry: bool,
                       selected_servers: set[str] | None = None) -> None:
     """Write the block of each selected server. Blocks of servers that are not selected are removed."""
-    blocks = {n: b for n, b in instruction_blocks().items() if selected_servers is None or n in selected_servers}
+    blocks = {n: b for n, b in instruction_blocks().items() if instr_selected(n, selected_servers)}
     files = instruction_files()
     print(f"Instruction blocks ({len(tools) if blocks else 0}):")
     chosen = {str(files[t]) for t in tools}
@@ -1521,7 +1528,7 @@ def cmd_status(_args) -> int:
     for p in m["instructions"]:
         path = Path(p)
         for name in instruction_blocks():
-            if name not in eff["mcp"]:
+            if not instr_selected(name, eff["mcp"]):
                 continue
             state = "ok" if path.is_file() and _block_span(read_text_exact(path), path, name) else "MISSING"
             print(f"  {state:<8} {p}  ({name} block)")
@@ -1629,7 +1636,7 @@ def cmd_doctor(_args) -> int:
                 stale += 1
                 report(False, f"MCP server {s['name']} not installed for {tool}", "run `agent-setup sync`")
     for name, block in instruction_blocks().items():
-        if name not in eff["mcp"]:
+        if not instr_selected(name, eff["mcp"]):
             continue
         for tool, path in instruction_files().items():
             ok = block in read_text_exact(path)

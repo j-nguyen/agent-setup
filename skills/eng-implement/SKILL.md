@@ -35,7 +35,7 @@ the user would rather skip planning, this skill doesn't apply: just do the work 
 One plain shell call gathers the state and the plan's hash. Fill in the literal plan path:
 
 ```sh
-sed '/^## Deviation log/,$d' <plan> | grep -vE '^\*\*(Status|Checked):\*\*' | sha256sum | cut -c1-12; grep -E '^\*\*(Status|Checked):\*\*' <plan>; git status --short; git branch --show-current; git symbolic-ref --short refs/remotes/origin/HEAD; cat .agents/rules.local.md 2>/dev/null
+sed '/^## Deviation log/,$d' <plan> | grep -vE '^\*\*(Status|Checked):\*\*' | sha256sum | cut -c1-12; grep -E '^\*\*(Status|Checked):\*\*' <plan>; git status --short; git branch --show-current; git symbolic-ref --short refs/remotes/origin/HEAD; cat .agents/rules.local.md 2>/dev/null; echo '-- test probes'; grep -sE '"(test|typecheck|lint)"[[:space:]]*:' package.json; grep -sE '^(test|check|lint)[a-zA-Z_-]*:' Makefile justfile; ls pytest.ini tox.ini go.mod Cargo.toml 2>/dev/null; grep -slE 'pytest' pyproject.toml setup.cfg requirements.txt requirements-dev.txt
 ```
 
 It is `ok` only if Status is Accepted and the `**Checked:** Passed ... (<hash>)` line
@@ -64,6 +64,11 @@ holds exactly the hash printed first; otherwise it is stale.
   saved preferences) for a standing permission to use the worktree's own local database,
   and take its `## Tests` section, if any, as the brief's test command. In a worktree
   without the file, also read the main checkout's. Never a remote or shared database.
+- **Test command**: from that `## Tests` section; else from the gate's test probes (a
+  `test` script → `npm test`; a Makefile `test` target → `make test`; pytest named in a
+  config → `python -m pytest`; `go.mod` → `go test ./...`; `Cargo.toml` → `cargo test`;
+  plain Python with none of these → `python -m unittest`), marked *guess*. Don't
+  investigate further: the implementer checks a guess once.
 
 **Then run without pauses.** Show the plan in one line ("Plan is accepted and checked, 5
 steps"). If the tests need a database and no standing permission exists, ask in that
@@ -80,7 +85,7 @@ Steps in scope: <all | e.g. 1-3>
 Batch: <only batch | batch n of m (last | not last: skip the full suite)>
 Already done: <steps finished earlier, or "none">
 Answers to open questions: <verbatim, or "none / use the plan's defaults">
-Test command: <if known, else "find it">
+Test command: <from ## Tests | `<command>` (guess) >
 Practices: <absolute path to this skill's references/practices/ directory>
 Behaviour: <unchanged: every existing side effect (write, event, job, external call) still runs | allowed changes: <list>>
 Local database: <allowed: the worktree's own local database only | not allowed>
@@ -131,9 +136,11 @@ tests.
   with the report's Files changed and the files the plan's steps name. Flag any file the
   report doesn't mention, any file the plan doesn't name that no deviation explains, and
   any change to the plan file.
-- **Look for scope creep.** In the files you open, flag code the plan doesn't call for
-  (new options, UI controls, retries, guards, endpoints). Send it back to the implementer
-  to remove, or ask the user if it may be needed.
+- **Look for scope creep** in that same call, without extra reads: compare the
+  `--stat` line counts with the step sizes, and add `git diff -- <path>` only for files the
+  plan doesn't name. Flag code the plan doesn't call for (new options, UI controls,
+  retries, guards, endpoints) and send it back to the implementer to remove, or ask the
+  user if it may be needed. Don't read the whole diff or re-run the tests.
 - Look for shortcuts in the diff: new lint baseline or suppression entries, `.skip` or
   `.only` in tests, deleted assertions. Send each back as a blocker to fix.
 - Don't read the whole diff. Run `git diff -- <path>` only for files a boundary rule or
@@ -163,7 +170,7 @@ decision without the user's OK.
 
 Offer, but do none unasked:
 - **eng-verify** to check the build against the plan (Done-when checks, tests,
-  conformance), then eng-review.
+  conformance) and review the code, in one step.
 - Committing, only when the user asks.
 - Saving test commands: if the report has a "Test commands" section, offer once to add
   it as a `## Tests` section to `.agents/rules.local.md` at the repo root (personal; add

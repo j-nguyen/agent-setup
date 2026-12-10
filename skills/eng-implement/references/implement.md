@@ -7,22 +7,30 @@ redesign.
 
 ### I1. Read before you write
 
-- Read the whole plan file. Note the decisions, the boundary rules, the
-  interfaces, the test plan, the conformance checklist and the Deviation log.
-- Read `AGENTS.md`/`CLAUDE.md` and the project rules files that apply.
-- For each step in scope, read the files it names and the code around them
-  before you change anything. Follow the repo's existing style, naming, error
-  handling and test layout.
-- **Load the practice packs that apply.** If the brief gives a practices
-  directory, read its `README.md` index, then only the packs that match the
-  files the steps in scope create or change (usually one or two). Read them
-  once, in the same turn as your other first reads. Apply them to the code you
-  write, as the index says: the repo's conventions and the plan win, existing
-  code isn't rewritten to comply, and no new dependencies. If the brief gives
-  no practices directory, skip this.
-- Find how tests run (the plan's test plan, the project's docs, `package.json`,
-  `Makefile`, `pyproject.toml`…). Run the relevant tests once **before** you
-  change anything, so you know which failures were already there.
+Do all your reading in **two turns**, then start editing:
+1. **First turn**: read the whole plan file and `AGENTS.md`/`CLAUDE.md` (plus
+   the project rules files) in one call. Note the decisions, boundary rules,
+   interfaces, test plan, conformance checklist and Deviation log.
+2. **Second turn, one shell call**: read every file the steps in scope name,
+   their tests and the code around them; the practice packs that match those
+   files; and run the brief's test command once for a baseline, so you know
+   which failures were already there.
+
+Read more later only when a step needs it. Follow the repo's existing style,
+naming, error handling and test layout.
+
+- **Practice packs.** If the brief gives a practices directory, read only the
+  packs that match the files the steps create or change: `python.md` for
+  `.py`; `typescript.md` for `.ts`/`.tsx`/`.mts`/`.cts` (or `.js`/`.jsx` with a
+  `tsconfig.json`); also `react-nextjs.md` for React components or a Next.js
+  app; `web-ui.md` for markup and styles (`.html`, `.css`, `.vue`, `.svelte`,
+  templates); `sql.md` for `.sql`, migrations or query-building code. Skip the
+  index. Apply them only to the code you write: the repo's conventions and the
+  plan win, existing code isn't rewritten to comply, no new dependencies, and
+  never add code just to satisfy a rule.
+- **Test command.** Use the brief's. If it is marked *guess* and fails to run
+  (not installed, no such script), find the right one from the project's
+  docs, `package.json`, `Makefile` or `pyproject.toml`, once.
 
 ### I2. Work step by step
 

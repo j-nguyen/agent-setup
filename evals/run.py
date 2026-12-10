@@ -215,6 +215,13 @@ def subagent_outputs(agent: str, raw: str, since: float) -> list[str]:
                     if isinstance(body, list):
                         body = "\n".join(b.get("text", "") for b in body if isinstance(b, dict))
                     results[c["tool_use_id"]] = body or ""
+        # Background agents return "launched" as their tool result; the report comes later in a
+        # task_notification event, keyed by the same tool_use_id.
+        for e in events:
+            if (e.get("type") == "system" and e.get("subtype") == "task_notification"
+                    and e.get("tool_use_id") in ids and e.get("summary")
+                    and str(e.get("summary_is_report", "")).lower() == "true"):
+                results[e["tool_use_id"]] = e["summary"]
         out = [results[i] for i in ids if i in results]
     elif agent == "codex":  # child sessions are saved as rollouts that name their parent thread
         tid = next((e.get("thread_id") for e in events if e.get("type") == "thread.started"), None)

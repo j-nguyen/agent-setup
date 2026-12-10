@@ -70,6 +70,9 @@ said to just run the review.
   `spec`, `security`, `architecture`, `performance`. Don't narrow on your own. A scoped
   review still runs the checks and reports a High bug or clear instruction-file
   violation. If the spec is parity with existing behaviour, add `bugs`.
+- **Already reviewed.** If the gather printed a `<key>-review.md` whose `**HEAD:**`
+  equals `head`, and `git status` is empty, eng-verify already ran this review. Show
+  that file's lines and ask before running it again.
 - **Skip spec when verified.** If the gather printed a verify file whose
   `**HEAD:**` equals `head` and `**Tree clean:** yes`, and the gather's `git status` is
   empty, eng-verify already checked conformance: drop `spec` from Passes and say so in

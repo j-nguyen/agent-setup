@@ -6,6 +6,6 @@
   "skills/eng-implement": ["agents/implementer", "skills/eng-check-plan"],
   "skills/eng-plan": ["agents/architect", "skills/eng-discover", "skills/eng-check-plan"],
   "skills/eng-review": ["agents/code-reviewer", "agents/finding-verifier"],
-  "skills/eng-verify": ["agents/plan-reviewer", "agents/debugger", "agents/finding-verifier"],
+  "skills/eng-verify": ["agents/plan-reviewer", "agents/debugger", "agents/finding-verifier", "agents/code-reviewer", "skills/eng-review"],
   "skills/record-feature": ["agents/browser-recorder"]
 }

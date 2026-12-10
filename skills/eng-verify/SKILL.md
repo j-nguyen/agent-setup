@@ -3,8 +3,9 @@ name: eng-verify
 description: >
   Check what was built against the plan: "does this match the plan?", "did we build what
   we planned?", "verify the build", "are steps 1-3 done?", "check for drift", "does the
-  build match the plan for PROJ-123?". Runs the Done-when checks, tests, conformance review
-  and the bug verify-fix together, and writes a verify file. A bug fix with no plan goes
+  build match the plan for PROJ-123?", "is it ready to merge?" after a planned build. Runs the
+  Done-when checks, tests, conformance review, the code review and the bug verify-fix together,
+  and writes a verify file. A bug fix with no plan goes
   to eng-discover.
 ---
 
@@ -42,6 +43,10 @@ work dir with this repo's ticket plans and stage files (outside the repo). Fill 
   reuses it as the plan slug). Look for `<work dir>/<key>-discovery.md`.
 - **Kind**: a bug if the discovery file or ticket says so; **UI** if the plan or diff
   touches pages, components or styles.
+- **Review**: yes by default, so the code review runs alongside instead of as a later
+  stage. No when only some steps are in scope, or the user asked only about the plan or
+  said to skip the review. For a yes, read `../eng-review/SKILL.md` steps 3, 5 and 6 once
+  now; they set the review's constraints, verification and relay.
 
 ## 2. Start everything in one turn
 
@@ -77,7 +82,14 @@ Scratch dir: <work dir>/debug/<lowercase ticket ID or key>
 Return the report in the format from your instructions.
 ```
 
-3. **UI**: don't start a recording here; it boots the app and can clash with the checks.
+3. **Review = yes**: `code-reviewer`, with eng-review's brief (its step 4) and these
+   lines: `Spec: plan file <path> (plan-reviewer checks conformance in parallel)`,
+   `Passes: bugs, security, architecture, performance` (narrowed further if the user
+   asked), and `Checks: skip 0.2a; plan-reviewer runs the tests and checks in parallel`.
+   Database access, Paths and Focus as in eng-review step 3. Skip eng-review's UI
+   guideline skills here; offer them in step 5.
+
+4. **UI**: don't start a recording here; it boots the app and can clash with the checks.
    Offer it in step 5 instead.
 
 Don't run them in sequence. Don't open `references/` unless you do the work yourself.
@@ -109,6 +121,9 @@ Findings to verify (verbatim from the report):
 
 Drop a Refuted deviation and say so. Keep Confirmed and Uncertain ones.
 
+**Review = yes**: in the same turn, start a second `finding-verifier` for the review's
+findings, as eng-review step 5 says (`Claims from: code-reviewer`).
+
 ## 4. Relay and write the file
 
 Relay a short version in plain words. Without an introduction, show:
@@ -118,6 +133,8 @@ Relay a short version in plain words. Without an introduction, show:
 4. unplanned changes and plan gaps, one line each, only if there are any;
 5. for a bug, the debugger's `**Verdict:**` line;
 6. every stamp line, copied exactly, and "Ask for the full report."
+7. **Review = yes**: then a `Code review` part, relayed as eng-review step 6 says
+   (verdict, one line per finding, Worth fixing, verifier result, stamps).
 
 Don't rewrite, soften or re-rank anything. Show the full report verbatim when asked or
 before applying its suggested plan updates. Check the stamp *Reviewed against the plan by
@@ -137,7 +154,11 @@ writes the file in one call). Don't read it back. Content:
 **Not yet:** <checklist ids the report marks Not yet, or "none">
 - <one line per deviation: id · severity · checklist item · file:line · recommend>
 **Skeptic:** <one line, or "not run">
+**Review:** <the code review's verdict line, or "not run">
 ```
+
+**Review = yes**: also write `<work dir>/<key>-review.md` as eng-review step 6 says, so
+eng-review and eng-handoff see the review was done.
 
 Keep it to these lines, about 10: it is an index, not a copy of the relay. Write the
 file first, then the chat relay; don't write the same text twice.
@@ -147,6 +168,8 @@ eng-review skips its spec pass only when `HEAD` equals its HEAD and the tree is 
 ## 5. Next steps
 
 Don't change code or the plan yet. Offer: apply the report's "Suggested plan updates"
-(including Deviation log entries); fix the code for the "Fix code" deviations; run
-eng-review; or, when the verdict is Conforms, eng-handoff. For a UI change, also offer a
+(including Deviation log entries); fix the code for the "Fix code" deviations and the
+review's "Worth fixing" findings; run eng-review only if the review didn't run here; or,
+when the verdict is Conforms and the review has no blocking findings, eng-handoff. If
+the change has UI files, offer eng-review's UI guideline skills. For a UI change, also offer a
 walkthrough recording with record-feature, if it is installed.

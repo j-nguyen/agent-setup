@@ -25,12 +25,14 @@ them. If you spot any, mention them to the user.
 Run this one plain command, once (no shell variables or `$(...)`; they get refused):
 
 ```sh
-git rev-parse --show-toplevel HEAD; git merge-base HEAD origin/HEAD 2>/dev/null || git merge-base HEAD main 2>/dev/null || git merge-base HEAD master; git status --short; git diff --stat origin/HEAD...HEAD 2>/dev/null || git diff --stat main...HEAD 2>/dev/null || git diff --stat master...HEAD; ls docs/plans 2>/dev/null; python3 -c "import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-format=absolute','--git-common-dir'],capture_output=True,text=True).stdout.strip(); r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); w=os.path.join(r, os.path.basename(os.path.dirname(g) if g else os.getcwd())); print('work dir:', w); [print(f, *[l.strip() for l in open(f) if l.startswith(('**HEAD:**', '**Tree clean:**'))] if f.endswith('-verify.md') else []) for f in sorted(glob.glob(os.path.join(w, '*')))]"
+git rev-parse --show-toplevel HEAD; git merge-base HEAD origin/HEAD 2>/dev/null || git merge-base HEAD main 2>/dev/null || git merge-base HEAD master; git status --short; git diff --stat origin/HEAD...HEAD 2>/dev/null || git diff --stat main...HEAD 2>/dev/null || git diff --stat master...HEAD; ls docs/plans 2>/dev/null; python3 -c "import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-format=absolute','--git-common-dir'],capture_output=True,text=True).stdout.strip(); r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); w=os.path.join(r, os.path.basename(os.path.dirname(g) if g else os.getcwd())); print('work dir:', w); [print(f, *[l.strip() for l in open(f) if l.startswith(('**HEAD:**', '**Tree clean:**'))] if f.endswith('-verify.md') else []) for f in sorted(glob.glob(os.path.join(w, '*')))]"; cat .agents/rules.local.md 2>/dev/null; ls .agents/postgres.local.json 2>/dev/null
 ```
 
 Lines 1-3 are the repo root, HEAD and the merge base (base: `origin/HEAD`, else `main`,
 else `master`); then `git status`, the diff stat, the plan and stage files, and the
-work dir with this repo's ticket plans and stage files (outside the repo). Fill the work dir's absolute path in literally wherever it appears below.
+work dir with this repo's ticket plans and stage files (outside the repo); then
+`.agents/rules.local.md` and whether `.agents/postgres.local.json` exists, for the review's
+database access. Fill the work dir's absolute path in literally wherever it appears below.
 
 - **Plan**: the one the user named; else one in the `ls` or work-dir output matching the ticket ID,
   branch or PR. If several match, ask. If none: for a bug fix, use eng-discover's verify-fix mode
@@ -45,8 +47,8 @@ work dir with this repo's ticket plans and stage files (outside the repo). Fill 
   touches pages, components or styles.
 - **Review**: yes by default, so the code review runs alongside instead of as a later
   stage. No when only some steps are in scope, or the user asked only about the plan or
-  said to skip the review. For a yes, read `../eng-review/SKILL.md` steps 3, 5 and 6 once
-  now; they set the review's constraints, verification and relay.
+  said to skip the review. Everything the review needs is in this file; don't open
+  eng-review's.
 
 ## 2. Start everything in one turn
 
@@ -82,12 +84,24 @@ Scratch dir: <work dir>/debug/<lowercase ticket ID or key>
 Return the report in the format from your instructions.
 ```
 
-3. **Review = yes**: `code-reviewer`, with eng-review's brief (its step 4) and these
-   lines: `Spec: plan file <path> (plan-reviewer checks conformance in parallel)`,
-   `Passes: bugs, security, architecture, performance` (narrowed further if the user
-   asked), and `Checks: skip 0.2a; plan-reviewer runs the tests and checks in parallel`.
-   Database access, Paths and Focus as in eng-review step 3. Skip eng-review's UI
-   guideline skills here; offer them in step 5.
+3. **Review = yes**: `code-reviewer`:
+
+```
+Review target: <same as the plan-reviewer's>
+Repository: <absolute path>
+Spec: plan file <path> (plan-reviewer checks conformance in parallel)
+Database access: <not permitted | permitted: local/dev DB via postgres MCP | permitted: local/dev DB via $ENV_VAR_NAME>
+Passes: bugs, security, architecture, performance   (fewer if the user asked)
+Checks: skip 0.2a; plan-reviewer runs the tests and checks in parallel
+Paths: <whole change | what the user limited it to>
+Focus / skip: <anything the user asked, or "none">
+Return the report in the format from your instructions.
+```
+
+   **Database access** is permitted only for the worktree's own local database, and only
+   when the gather shows a standing permission in `.agents/rules.local.md` or the user
+   said so: say `via postgres MCP` if `.agents/postgres.local.json` exists, else name the
+   env var (never its value). Otherwise `not permitted`; don't ask.
 
 4. **UI**: don't start a recording here; it boots the app and can clash with the checks.
    Offer it in step 5 instead.
@@ -121,8 +135,10 @@ Findings to verify (verbatim from the report):
 
 Drop a Refuted deviation and say so. Keep Confirmed and Uncertain ones.
 
-**Review = yes**: in the same turn, start a second `finding-verifier` for the review's
-findings, as eng-review step 5 says (`Claims from: code-reviewer`).
+**Review = yes**: when the review is back, send its **High** and **Medium security**
+findings that have no `**Proof:**` line to a second `finding-verifier` (`Claims from:
+code-reviewer`, same repository and target, spec = the plan path, each finding's id,
+severity, location, Problem, Scenario and Fix verbatim). Skip it when there are none.
 
 ## 4. Relay and write the file
 
@@ -133,8 +149,11 @@ Relay a short version in plain words. Without an introduction, show:
 4. unplanned changes and plan gaps, one line each, only if there are any;
 5. for a bug, the debugger's `**Verdict:**` line;
 6. every stamp line, copied exactly, and "Ask for the full report."
-7. **Review = yes**: then a `Code review` part, relayed as eng-review step 6 says
-   (verdict, one line per finding, Worth fixing, verifier result, stamps).
+7. **Review = yes**: a `Code review` part: its `**Verdict:**` line copied exactly; one
+   line per finding (`F1 · High · security/sql_injection · src/db/users.py:88 - <≤12
+   words>`, proven ones marked `(proven)`); the `**Worth fixing:**` line; the verifier's
+   result (confirmed in one line, each Refuted or Uncertain finding in one line with its
+   reason); and the stamp lines, copied exactly. Don't drop, soften or re-rank findings.
 
 Don't rewrite, soften or re-rank anything. Show the full report verbatim when asked or
 before applying its suggested plan updates. Check the stamp *Reviewed against the plan by
@@ -157,8 +176,13 @@ writes the file in one call). Don't read it back. Content:
 **Review:** <the code review's verdict line, or "not run">
 ```
 
-**Review = yes**: also write `<work dir>/<key>-review.md` as eng-review step 6 says, so
-eng-review and eng-handoff see the review was done.
+**Review = yes**: write `<work dir>/<key>-review.md` **in the same shell call** as the
+verify file, so eng-review and eng-handoff see the review was done. Content:
+`**Verdict:**`, `**HEAD:**`, one line per finding (`F1 · High · category · file:line · ≤10
+words`), the Worth fixing line, the verifier's result in one line and the stamp lines.
+
+If a write is refused, don't retry in another form: say in one line that the stage files
+weren't saved, and relay.
 
 Keep it to these lines, about 10: it is an index, not a copy of the relay. Write the
 file first, then the chat relay; don't write the same text twice.

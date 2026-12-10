@@ -120,7 +120,7 @@ Write for someone who hasn't read the plan: plain words, short sentences, no
 introduction or recap. Say what each id (D2, Q1) means in a few words.
 
 - The architect writes the plan file and returns only a summary; don't write the plan
-  again or paste it back. Check the summary ends with *Planned by the architect
+  again or paste it back. Don't re-check its code citations: eng-check-plan does that. Check the summary ends with *Planned by the architect
   subagent.* If not, say so in one line.
 - If the reply starts with `**Plan not saved:**` and holds the full plan, save it
   exactly as returned (without the sign-off line) to the plan file, replacing the stub.

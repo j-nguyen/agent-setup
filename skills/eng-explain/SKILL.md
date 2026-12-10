@@ -129,7 +129,7 @@ upload the file. It stays on this machine.
 
 ## 4. Relay
 
-In chat, give a short version:
+In chat, give a short version. Use plain words and short sentences, with no introduction or recap.
 - The file's absolute path and how to open it (`open <path>` on macOS, `xdg-open <path>`
   on Linux, or a browser's File > Open).
 - What it asks for, in one sentence.

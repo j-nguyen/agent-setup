@@ -149,7 +149,7 @@ Read `references/discovery-format.md` once, only now, and write `<work dir>/<key
 (plain: no variables; fill in the work dir's absolute path; it creates the folder and
 writes the file in one call, as it shows). Don't read the file back or rewrite it. Tell the user its path.
 
-- **Relay a compact version**: the verdict line copied exactly; the claim in one line;
+- **Relay a compact version**. Use plain words and short sentences, with no introduction or recap. Show: the verdict line copied exactly; the claim in one line;
   for a bug or investigation the triage cause with its confidence and suspect commit, the root cause
   (`file:line`), the repro command and key output (or the attempts and why not
   reproduced), and any triage `Queries` for the operator to run; for a feature the size, where it lands and the top

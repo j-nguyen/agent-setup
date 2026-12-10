@@ -82,7 +82,7 @@ If every Blocking objection is refuted, the verdict is Pass with notes.
 
 ## 5. Relay and record
 
-Relay a compact version: the `**Verdict:**` and `**Summary:**` lines copied exactly;
+Relay a compact version in plain words, with no introduction or recap: the `**Verdict:**` and `**Summary:**` lines copied exactly;
 one line per objection (`O1 · Blocking · <location> - <claim, ≤15 words> → <fix>`); the
 verifier's result lines after the critic's stamp; the stamp lines, copied exactly; and
 "Ask for the full report for the evidence." Show the full report verbatim when asked.
@@ -113,5 +113,8 @@ a new check. A re-check only reads the diff, so it is quick. Run it instead of
 updating the line by hand.
 
 If there are Blocking objections, offer to revise the plan with eng-plan (pass the
-objections as the revision request), then run this skill again. If the plan isn't
+objections as the revision request, with "smallest fix; add nothing the requirements
+don't ask for"), then run this skill again. An objection whose fix would add a feature
+or safeguard the user didn't ask for is the user's call: ask them, don't send it as a
+revision. If the plan isn't
 Accepted, ask the user to accept it first. When the pass is recorded, offer eng-implement.

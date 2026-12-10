@@ -44,8 +44,10 @@ show. Each one makes the plan not solid:
   note on how it avoids the repo's import-cycle rule;
 - a step that applies Terraform, changes cloud resources or runs against a
   shared environment, and is not marked as manual for the user;
-- a new table, job, queue, service, page or endpoint that no requirement
-  (R-id) needs;
+- a new table, job, queue, service, page, endpoint, UI control, state or
+  failure-handling scheme that no requirement (R-id) needs, or an R-id that
+  comes from neither the user nor the ticket (fix: remove it, or make it an
+  open question);
 - a design that differs from an option the user or the ticket named, with no
   decision that says why.
 
@@ -60,13 +62,19 @@ Now read the code. Spend the effort here:
   plan says. A claim that is false, or a helper the plan assumes exists but doesn't,
   is Blocking.
 - **Trace requirements.** Every R-id maps to at least one step, and every step serves
-  an R-id or a decision. An R-id with no step is Blocking; a step with no R-id is a Note.
+  an R-id. An R-id with no step is Blocking; so is a step with no R-id (scope creep).
 - **Look for a simpler alternative** that meets the requirements with less code, fewer
   moving parts or an existing helper. If one is clearly simpler, raise it as a Note
   with the reuse point (`file:line`).
 - **Risk and rollback.** Each risky step (migration, data change, external call, public
-  contract) has a mitigation or a way back. A missing one is Blocking for data loss or
-  a public contract; otherwise a Note.
+  contract) has a mitigation or a way back. A missing one is Blocking only for data loss
+  or a broken public contract; otherwise a Note.
+- **Don't grow the plan.** A fix makes the plan meet its own requirements; it never adds
+  features. Prefer a fix that narrows or removes. If the only fix for a risk is a new
+  mechanism (a retry or claim scheme, a new UI action, a new state), raise it as a Note
+  with its cost and "ask the user", not as Blocking. The exception is a hole the
+  change itself opens (a security flaw, data loss, unbounded input): designing it out
+  is part of the requirement, so a missing fix there is Blocking.
 
 ### Objections
 
@@ -76,7 +84,8 @@ one-line fix. **Drop any objection without evidence.** Don't pad the list: a sol
 plan has none.
 
 - **Blocking**: building from the plan as written would fail, drift from the
-  requirements, or leave a risk unhandled.
+  requirements (including adding what they don't ask for), lose data or break a
+  public contract.
 - **Note**: worth knowing or a cheaper alternative; doesn't stop the build.
 
 ### Report format

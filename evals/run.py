@@ -734,7 +734,8 @@ def run_one(case: Path, agent: str, trial: int, run_dir: Path, args) -> dict:
     # Grade the subagents' own reports (reviewer + verifier, debugger, plan reviewer) when found,
     # since the coordinator relays only a compact version of them.
     stamps = (STAMP, VERIFIER_STAMP, DEBUG_STAMP, CONFORMANCE_STAMP, SCOUT_STAMP, CRITIC_STAMP)
-    full = [o for o in subagent_outputs(agent, raw, t0) if any(st in o for st in stamps)]
+    subs = subagent_outputs(agent, raw, t0)
+    full = [o for o in subs if any(st in o for st in stamps)]
     if kind != "plan" and full:
         report = "\n\n".join(full)
     if kind == "plan":  # grade the saved plan; fall back to the chat output if nothing was saved
@@ -749,9 +750,11 @@ def run_one(case: Path, agent: str, trial: int, run_dir: Path, args) -> dict:
         "kind": kind,
         "used_skill": bool(skill_re(SKILL_FOR[kind]).search(raw)),
         # Each subagent stamps its report; that works the same in every tool. Plan mode strips the
-        # stamp when saving, so look for it (or the spawn call) in the whole transcript.
+        # stamp when saving, so look for it (or the spawn call) in the whole transcript, and in the
+        # subagents' own final messages (Codex's JSON log doesn't show the spawn call).
         "delegated": (CONFORMANCE_STAMP in report if kind == "conformance"
-                      else (PLAN_STAMP in raw or bool(ARCH_DELEGATION_RE.search(raw))) if kind == "plan"
+                      else (PLAN_STAMP in raw or bool(ARCH_DELEGATION_RE.search(raw))
+                            or any(PLAN_STAMP in o for o in subs)) if kind == "plan"
                       else {"debug": DEBUG_STAMP, "feasibility": SCOUT_STAMP,
                             "critique": CRITIC_STAMP}.get(kind, STAMP) in report),
         "citations": cites,

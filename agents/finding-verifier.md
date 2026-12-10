@@ -45,6 +45,8 @@ For each finding:
 
 <!-- include: shared/repo-rules.md -->
 
+<!-- include: shared/plain-words.md -->
+
 <!-- include: shared/work-efficiently.md -->
 
 ## Output

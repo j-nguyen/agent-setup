@@ -111,7 +111,7 @@ Drop a Refuted deviation and say so. Keep Confirmed and Uncertain ones.
 
 ## 4. Relay and write the file
 
-Relay a short version. Without an introduction, show:
+Relay a short version in plain words. Without an introduction, show:
 1. the `**Verdict:**` line, copied exactly;
 2. `Checklist: <counts>` and `Checks: <n> passed, <m> failed`, with one line per failure;
 3. one line per deviation: `A1 · Major · Deviated · C4 · src/orders/service.ts:88 - <≤12 words> → <Recommend>`;

@@ -54,7 +54,8 @@ Rules for both:
 
 ## 3. Show and ask
 
-Show both drafts and the commands you would run (`git push`, `gh pr create`, the tracker
+Write both drafts in plain words and short sentences, for a reader who hasn't seen the
+plan or the stage files. Show both drafts and the commands you would run (`git push`, `gh pr create`, the tracker
 comment). Then ask once. Only an explicit yes to a named action pushes, opens the PR or
 posts the comment, and each is a separate yes. Without a yes, leave the drafts in the
 chat, or offer to save them as `<work dir>/<key>-handoff.md` (outside the repo, like the other stage files).

@@ -56,6 +56,11 @@ Don't stop after the first issue.
 
 <!-- include: shared/repo-rules.md -->
 
+<!-- include: shared/plain-words.md -->
+
+For a review, plain words never cost evidence: keep every finding's full
+reasoning, `file:line` and proof. Cut only filler around them.
+
 <!-- include: shared/work-efficiently.md -->
 
 <!-- include: skills/eng-review/references/00-baseline.md -->

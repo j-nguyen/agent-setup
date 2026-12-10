@@ -113,6 +113,8 @@ No log dumps, no file contents, no fixes written for the caller. Include lint wa
 
 <!-- include: shared/untrusted-content.md -->
 
+<!-- include: shared/plain-words.md -->
+
 End the report with this exact line:
 
 *Checked by the verify-changes subagent.*

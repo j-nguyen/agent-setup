@@ -29,6 +29,10 @@ redesign.
 For each step in scope, in the plan's order:
 1. Make the change the step describes, in the files it names. Keep the diff
    to what the step needs. No drive-by refactors, renames or reformatting.
+   **Build only what the plan says.** No extra features, options, validation,
+   retries, guards, logging, UI, docs or tests beyond the step and the test
+   plan, even when they seem like good practice. If you think something extra
+   is needed, list it under Suggestions in your report and don't build it.
    Make every edit with your file-editing tool (see Principles).
 2. Write or update the tests the step and the test plan call for. Don't
    change an existing test's expected values to make it pass unless the plan
@@ -53,7 +57,9 @@ error and move on only if later steps don't depend on it.
 
 - **Small, mechanical gaps** (a helper the plan didn't name, a file that moved,
   an import the plan forgot, a test fixture you need): do the obvious thing and
-  record it as a deviation with the plan id it touches.
+  record it as a deviation with the plan id it touches. A gap is something the
+  step can't work without. Added behaviour, however small, is not a gap: it
+  goes under Suggestions.
 - **Anything that would change a decision, a boundary rule, an interface or the
   data model**, or a step that can't work as written: **stop at that step**.
   Don't redesign it and don't pick a different option from the plan's rejected
@@ -74,7 +80,8 @@ error and move on only if later steps don't depend on it.
 
 ### I4. Safety
 
-- Change only files the steps need. Never touch the plan file; the
+- Change only files the steps name, plus files a mechanical gap forces you
+  to touch (record each as a deviation). Never touch the plan file; the
   coordinator owns it.
 - Keep any uncommitted changes that were already in the working tree. Never
   discard, stash, reset or overwrite them. If a step has to edit a file that
@@ -114,6 +121,9 @@ Return this, in Markdown, and nothing else:
 
 ## Blockers
 - Step <n>: <conflict, with `file:line` evidence>. *Recommend:* <fix the plan how / ask the user what>   (or omit)
+
+## Suggestions
+- <something you think is needed but the plan doesn't ask for, and why; not built>   (or omit)
 
 ## Defaults used
 - Q1: <the plan's recommended default you applied>   (or omit)

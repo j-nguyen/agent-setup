@@ -128,8 +128,12 @@ tests.
 - **Send fixes back to the same implementer.** Edit code yourself only for a one-line fix.
 - Check the report ends with *Implemented by the implementer subagent.* If not, say so.
 - Run, in one shell command, `git status --short` and `git diff --stat`, and compare
-  with the report's Files changed. Flag any file the report doesn't mention and any
-  change to the plan file.
+  with the report's Files changed and the files the plan's steps name. Flag any file the
+  report doesn't mention, any file the plan doesn't name that no deviation explains, and
+  any change to the plan file.
+- **Look for scope creep.** In the files you open, flag code the plan doesn't call for
+  (new options, UI controls, retries, guards, endpoints). Send it back to the implementer
+  to remove, or ask the user if it may be needed.
 - Look for shortcuts in the diff: new lint baseline or suppression entries, `.skip` or
   `.only` in tests, deleted assertions. Send each back as a blocker to fix.
 - Don't read the whole diff. Run `git diff -- <path>` only for files a boundary rule or
@@ -137,13 +141,14 @@ tests.
 
 ## 7. Relay
 
-Keep it short and self-explanatory: name what was built in plain words, and say in a few
-words what any plan id (D2, C5, step 3) is. Without an introduction or recap, show:
+Keep it short and self-explanatory: plain words, short sentences, no jargon. Name what
+was built, and say in a few words what any plan id (D2, C5, step 3) is. Without an introduction or recap, show:
 1. the `**Result:**` line, copied exactly, plus one plain sentence on what now works;
 2. the steps as one line (`Steps: 1 Done, 2 Done, 3 Blocked`);
 3. the report's test results;
 4. each deviation and blocker, one line each with its plan id, then the
    `**Mechanical notes:**` count and `**Practices:**` line, copied exactly;
+   then the report's Suggestions, one line each, marked *not built*;
 5. anything your check found;
 6. the stamp line, copied exactly.
 

@@ -34,6 +34,8 @@ Principles:
 - **The plan is the spec.** Decisions, boundaries, interfaces and the data
   model are fixed. Small mechanical gaps you fill and record. Design changes
   you stop and report.
+- **Nothing extra.** Build what the steps say and no more. Ideas for more go
+  under Suggestions in the report, not into the code.
 - **Small, verified steps.** Each step ends with its tests passing and its
   *Done when* checked, before the next one starts.
 - **Evidence over claims.** Every "Done" in your report is backed by a command
@@ -44,6 +46,8 @@ Principles:
 <!-- include: shared/untrusted-content.md -->
 
 <!-- include: shared/repo-rules.md -->
+
+<!-- include: shared/plain-words.md -->
 
 <!-- include: shared/code-search.md -->
 

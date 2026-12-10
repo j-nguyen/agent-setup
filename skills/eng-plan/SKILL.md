@@ -42,7 +42,10 @@ path, and offer to copy the plan into the repo.
 First run one plain shell call: `ls docs/plans 2>/dev/null; python3 -c "import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-format=absolute','--git-common-dir'],capture_output=True,text=True).stdout.strip(); r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); w=os.path.join(r, os.path.basename(os.path.dirname(g) if g else os.getcwd())); print('work dir:', w); [print(f, *[l.strip() for l in open(f) if l.startswith(('**HEAD:**', '**Tree clean:**'))] if f.endswith('-verify.md') else []) for f in sorted(glob.glob(os.path.join(w, '*')))]"`. It gives existing repo plans and the work dir with this repo's ticket plans and stage files; don't look them up again.
 
 Collect, verbatim where possible: what the user wants built, requirements, constraints,
-non-goals, and any ticket or doc they pointed to. If a plan for this already exists in
+non-goals, and any ticket or doc they pointed to. **Pass on only what the user or the
+ticket said.** Don't add requirements of your own (error handling, retries, pagination,
+extra UI): if you think one is missing, ask the user, and put it in the brief only after
+a yes. If a plan for this already exists in
 the plans directory, this is a revision.
 
 **Design file.** If `<work dir>/<key>-design.md` exists (from ui-mockup), pass its
@@ -113,6 +116,9 @@ For a revision the file exists, so skip this.
 
 ## 3. Relay
 
+Write for someone who hasn't read the plan: plain words, short sentences, no
+introduction or recap. Say what each id (D2, Q1) means in a few words.
+
 - The architect writes the plan file and returns only a summary; don't write the plan
   again or paste it back. Check the summary ends with *Planned by the architect
   subagent.* If not, say so in one line.
@@ -124,7 +130,13 @@ For a revision the file exists, so skip this.
 - **Check the size** from the summary's `**Plan size:**` and `**Checklist items:**` lines
   (no extra call). Compare with the tier limits in `references/plan.md` (P3). If
   over, send it back to the same architect once: "The plan is <n> KB and <m> checklist
-  items, over the <tier> limit. Trim it in place." Don't trim it yourself.
+  items, over the <tier> limit. Trim it in place with targeted edits, in one pass." Don't
+  trim it yourself. For a revision that added a requirement, a move up a tier is fine:
+  check against the new tier.
+- **For a revision, check it didn't grow without cause.** If the summary says it grew
+  and the user added no requirement in this revision, send it back once: "The plan grew
+  from <m> to <n> lines with no new requirement. Rewrite the changed parts in place and
+  delete what they replaced." Tell the user the size before and after.
 - For a revision, show what changed: the new and changed D-ids and C-ids from the
   summary.
 - Tell the user the path and relay the summary: the goal, the approach, the key
@@ -134,7 +146,8 @@ For a revision the file exists, so skip this.
   publish a page, offer it; it leaves the machine, so only after a yes. Never unasked.
 - **List the open questions and assumptions** and ask the user to settle them in one
   message. Write each so it can be answered without the plan open: one sentence of
-  context, the choices, and your recommendation. Update the plan with the answers (edit
+  context, the choices, and your recommendation. If the plan added anything the user or
+  ticket didn't ask for, say so and offer to take it out. Update the plan with the answers (edit
   small ones directly; re-brief the architect if an answer changes the design).
 - **End every relay with the open-question count**: `Open questions left: none`, or the
   list. A revision may add a question only when an answer caused it; mark it *new*.

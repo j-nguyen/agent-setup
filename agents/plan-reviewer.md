@@ -32,6 +32,8 @@ Principles:
 
 <!-- include: shared/repo-rules.md -->
 
+<!-- include: shared/plain-words.md -->
+
 <!-- include: shared/code-search.md -->
 
 <!-- include: skills/eng-verify/references/conformance.md -->

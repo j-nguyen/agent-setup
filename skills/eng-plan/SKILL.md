@@ -128,8 +128,9 @@ introduction or recap. Say what each id (D2, Q1) means in a few words.
   `<!-- plan goes here -->` but the summary says it was saved, ask the architect once
   more with the same brief rather than writing the plan yourself.
 - **Check the size** from the summary's `**Plan size:**` and `**Checklist items:**` lines
-  (no extra call). Compare with the tier limits in `references/plan.md` (P3). If
-  over, send it back to the same architect once: "The plan is <n> KB and <m> checklist
+  (no extra call). Limits per tier (the same as `references/plan.md` P3; don't open it):
+  Small ≤ 60 lines and ≤ 5 checklist items, Typical ≤ 150 lines and ≤ 12, Large ≤ 250
+  lines and ≤ 20. If over, send it back to the same architect once: "The plan is <n> KB and <m> checklist
   items, over the <tier> limit. Trim it in place with targeted edits, in one pass." Don't
   trim it yourself. For a revision that added a requirement, a move up a tier is fine:
   check against the new tier.
@@ -164,14 +165,16 @@ introduction or recap. Say what each id (D2, Q1) means in a few words.
 ## Delegate
 
 **Run it in the background when you can**: tell the user in one line, end your turn,
-don't poll or do its work meanwhile. Without background mode, or in a non-interactive
+don't poll or do its work meanwhile. While it runs, only wait: don't read the
+plan file or the code, and don't send it messages; act on its summary when it returns. Without background mode, or in a non-interactive
 run, use the foreground. **Always delegate when your tool can start subagents**, even
 for a small change. The architect writes only the plan file. It has its instructions, so
 don't open `references/` unless you do the work yourself.
 
 - **Claude Code**: Agent/Task tool with `subagent_type: "architect"`.
 - **Codex**: spawn role `architect` with `fork_turns: "none"` and the brief as its only
-  input; run in the foreground with `wait_agent` (timeout 600000 ms), again on timeout.
+  input; run in the foreground with `wait_agent` and `timeout_ms: 600000` (not less),
+  calling it again on timeout.
 - **OpenCode**: the task tool with `architect` (or `@architect`).
 - **Only if subagents aren't available**: do it yourself from `references/plan.md`,
   changing no files apart from the plan file.

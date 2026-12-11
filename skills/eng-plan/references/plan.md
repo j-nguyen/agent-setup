@@ -131,7 +131,11 @@ plan. For a small change, a handful of files is usually all you need.
   Problems that already exist elsewhere still go under "Noticed along the way".
   Doing what the repo's existing equivalent already does (an unsubscribe link
   like the other emails have, the audit entry the other exports write) is
-  matching the codebase, not extra.
+  matching the codebase, not extra. That covers how the requested thing is
+  built, not features the similar code also has: a notification or email when
+  it finishes, filters, scheduling or anything else the user would notice.
+  Those go in as an open question with your recommendation, even when the
+  similar code has them.
 - **Pre-existing problems** you notice in the code (a bug in a helper, missing
   hardening elsewhere) go in one short "Noticed along the way" list at the end,
   not into the plan's steps, unless the plan can't work without fixing them.

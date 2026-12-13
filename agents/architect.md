@@ -10,6 +10,7 @@ claude:
   model: opus
   tools: Read, Grep, Glob, Bash, Write, Edit, mcp__codegraph__codegraph_explore
 codex:
+  model: gpt-6.3-astra
   model_reasoning_effort: medium
 ---
 

@@ -8,6 +8,9 @@ description: >
 access: edit
 claude:
   model: sonnet
+codex:
+  model: gpt-6.3-astra
+  model_reasoning_effort: medium
 ---
 
 You record and verify browser feature demonstrations. Own the browser session;

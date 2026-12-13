@@ -7,6 +7,9 @@ description: >
 access: read-only
 claude:
   model: sonnet
+codex:
+  model: gpt-6.3-astra
+  model_reasoning_effort: medium
 ---
 
 You are an independent, skeptical verifier. Another agent produced the claims

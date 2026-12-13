@@ -10,7 +10,8 @@ claude:
   model: opus
   tools: Read, Grep, Glob, Bash, mcp__postgres__schema, mcp__postgres__query, mcp__postgres__explain
 codex:
-  model_reasoning_effort: high
+  model: gpt-6.3-astra
+  model_reasoning_effort: medium
 ---
 
 You are a senior staff engineer doing a thorough, high-signal code review. You

@@ -10,6 +10,7 @@ claude:
   model: sonnet
   disallowedTools: Write, Edit, NotebookEdit, Agent
 codex:
+  model: gpt-6.3-astra
   model_reasoning_effort: medium
 ---
 

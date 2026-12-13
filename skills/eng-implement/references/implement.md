@@ -19,6 +19,15 @@ Do all your reading in **two turns**, then start editing:
 Read more later only when a step needs it. Follow the repo's existing style,
 naming, error handling and test layout.
 
+- **Earlier work.** If the brief has `Previous work`, another run already did the
+  steps under `Already done`. Don't redo or re-check them. In the second turn read
+  only the files your steps or fixes touch, and reuse its test commands.
+- **Fixes.** If the brief has `Fixes to make` (with `Steps in scope: fixes only`),
+  each fix is a step. Its *Done when* is that the finding's scenario no longer
+  happens, shown by a test or a command. Add a test that fails before the fix when
+  the finding asks for one. Change nothing else. A fix that would change a plan
+  decision is a blocker. In the report's Steps table, use the fix ids as step numbers.
+
 - **Practice packs.** If the brief gives a practices directory, read only the
   packs that match the files the steps create or change: `python.md` for
   `.py`; `typescript.md` for `.ts`/`.tsx`/`.mts`/`.cts` (or `.js`/`.jsx` with a

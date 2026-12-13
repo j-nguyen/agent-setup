@@ -11,6 +11,7 @@ claude:
   model: sonnet
   tools: Bash, Read, Grep, Glob, mcp__codegraph__codegraph_explore
 codex:
+  model: gpt-6.3-astra
   model_reasoning_effort: medium
 ---
 

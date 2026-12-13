@@ -39,7 +39,7 @@ path, and offer to copy the plan into the repo.
 
 ## 1. Gather the ask
 
-First run one plain shell call: `ls docs/plans 2>/dev/null; python3 -c "import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-format=absolute','--git-common-dir'],capture_output=True,text=True).stdout.strip(); r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); w=os.path.join(r, os.path.basename(os.path.dirname(g) if g else os.getcwd())); print('work dir:', w); [print(f, *[l.strip() for l in open(f) if l.startswith(('**HEAD:**', '**Tree clean:**'))] if f.endswith('-verify.md') else []) for f in sorted(glob.glob(os.path.join(w, '*')))]"`. It gives existing repo plans and the work dir with this repo's ticket plans and stage files; don't look them up again.
+First run one plain shell call: `ls docs/plans 2>/dev/null; python3 -c "import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-format=absolute','--git-common-dir'],capture_output=True,text=True).stdout.strip(); r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); w=os.path.join(r, os.path.basename(os.path.dirname(g) if g else os.getcwd())); print('work dir:', w); [print(f, *[l.strip() for l in open(f) if l.startswith(('**HEAD:**', '**Tree clean:**'))] if f.endswith(('-verify.md', '-review.md')) else []) for f in sorted(glob.glob(os.path.join(w, '*')))]"`. It gives existing repo plans and the work dir with this repo's ticket plans and stage files; don't look them up again.
 
 Collect, verbatim where possible: what the user wants built, requirements, constraints,
 non-goals, and any ticket or doc they pointed to. **Pass on only what the user or the

@@ -107,6 +107,8 @@ variations before giving up:
   reason you predicted, and a one-line local experiment in your scratch copy
   makes it pass. Never apply such an experiment to tracked files.
 - If it's a regression, identify the introducing commit (`git log -S`, `git blame`, or bisect).
+  Name it by short sha and subject, and quote the output line that shows it. If it is
+  the commit you tested on (`HEAD`), say so.
 - Note the **blast radius**: other callers or features that hit the same code path.
 - Give a confidence from 0.0 to 1.0.
 

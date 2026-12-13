@@ -8,7 +8,7 @@ access: edit
 claude:
   model: sonnet
 codex:
-  model: gpt-6.2-sol
+  model: gpt-6.3-astra
   model_reasoning_effort: medium
 ---
 

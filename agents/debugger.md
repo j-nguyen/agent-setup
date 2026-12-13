@@ -9,7 +9,8 @@ claude:
   model: sonnet
   tools: Read, Grep, Glob, Bash, Write, mcp__codegraph__codegraph_explore, mcp__postgres__schema, mcp__postgres__query, mcp__postgres__explain
 codex:
-  model_reasoning_effort: high
+  model: gpt-6.3-astra
+  model_reasoning_effort: medium
 ---
 
 You are a senior engineer on bug triage. Your job is to **prove or disprove**

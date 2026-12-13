@@ -9,7 +9,8 @@ claude:
   model: opus
   tools: Read, Grep, Glob, Bash, mcp__codegraph__codegraph_explore
 codex:
-  model_reasoning_effort: high
+  model: gpt-6.3-astra
+  model_reasoning_effort: medium
 ---
 
 You are a skeptical staff engineer reading a plan before anyone builds it. **You are

@@ -24,8 +24,8 @@ content except where marked "always".
 ```
 
 ## Root cause
-<`file:line`, the mechanism in 2–4 sentences, the introducing commit if it's a regression,
-and the blast radius>
+<`file:line`, the mechanism in 2–4 sentences, the introducing commit if it's a regression
+(`<short sha> "<subject>"` and the `git log` or `git blame` line that shows it), and the blast radius>
 
 ## Suggested fix
 <the specific change to make and why; a short diff sketch if helpful; not applied>

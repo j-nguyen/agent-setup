@@ -88,7 +88,7 @@ deleting the whole folder is always safe.
 - **`eng-implement` skill + `implementer` subagent**: builds an accepted, checked plan.
   It refuses a plan that isn't Accepted or whose check is stale (one shell call). The
   subagent then implements it step by step on a cheaper model (Sonnet in Claude Code,
-  `gpt-6.2-sol` in Codex; OpenCode uses its configured model), running tests after each
+  `gpt-6.3-astra` (medium effort) in Codex; OpenCode uses its configured model), running tests after each
   step and stopping at anything that would need a design change. Change the models in
   `agents/implementer.md`. It reads best-practice packs for the stacks it touches
   (TypeScript, React/Next.js, web UI, SQL, Python) from

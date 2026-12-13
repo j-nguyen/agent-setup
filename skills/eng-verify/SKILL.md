@@ -25,7 +25,7 @@ them. If you spot any, mention them to the user.
 Run this one plain command, once (no shell variables or `$(...)`; they get refused):
 
 ```sh
-git rev-parse --show-toplevel HEAD; git merge-base HEAD origin/HEAD 2>/dev/null || git merge-base HEAD main 2>/dev/null || git merge-base HEAD master; git status --short; git diff --stat origin/HEAD...HEAD 2>/dev/null || git diff --stat main...HEAD 2>/dev/null || git diff --stat master...HEAD; ls docs/plans 2>/dev/null; python3 -c "import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-format=absolute','--git-common-dir'],capture_output=True,text=True).stdout.strip(); r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); w=os.path.join(r, os.path.basename(os.path.dirname(g) if g else os.getcwd())); print('work dir:', w); [print(f, *[l.strip() for l in open(f) if l.startswith(('**HEAD:**', '**Tree clean:**'))] if f.endswith('-verify.md') else []) for f in sorted(glob.glob(os.path.join(w, '*')))]"; cat .agents/rules.local.md 2>/dev/null; ls .agents/postgres.local.json 2>/dev/null
+git rev-parse --show-toplevel HEAD; git merge-base HEAD origin/HEAD 2>/dev/null || git merge-base HEAD main 2>/dev/null || git merge-base HEAD master; git status --short; git diff --stat origin/HEAD...HEAD 2>/dev/null || git diff --stat main...HEAD 2>/dev/null || git diff --stat master...HEAD; ls docs/plans 2>/dev/null; python3 -c "import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-format=absolute','--git-common-dir'],capture_output=True,text=True).stdout.strip(); r=os.environ.get('AGENT_PLANS_DIR') or os.path.expanduser('~/.local/state/agent-plans'); w=os.path.join(r, os.path.basename(os.path.dirname(g) if g else os.getcwd())); print('work dir:', w); [print(f, *[l.strip() for l in open(f) if l.startswith(('**HEAD:**', '**Tree clean:**'))] if f.endswith(('-verify.md', '-review.md')) else []) for f in sorted(glob.glob(os.path.join(w, '*')))]"; cat .agents/rules.local.md 2>/dev/null; ls .agents/postgres.local.json 2>/dev/null
 ```
 
 Lines 1-3 are the repo root, HEAD and the merge base (base: `origin/HEAD`, else `main`,
@@ -193,7 +193,8 @@ eng-review skips its spec pass only when `HEAD` equals its HEAD and the tree is 
 
 Don't change code or the plan yet. Offer: apply the report's "Suggested plan updates"
 (including Deviation log entries); fix the code for the "Fix code" deviations and the
-review's "Worth fixing" findings; run eng-review only if the review didn't run here; or,
+review's "Worth fixing" findings (as eng-implement's fix round: a new implementer,
+never the finished one); run eng-review only if the review didn't run here; or,
 when the verdict is Conforms and the review has no blocking findings, eng-handoff. If
 the change has UI files, offer eng-review's UI guideline skills. For a UI change, also offer a
 walkthrough recording with record-feature, if it is installed.

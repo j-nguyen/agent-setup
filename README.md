@@ -44,12 +44,12 @@ Python standard library.
 
 The `eng-*` skills follow one flow: **Ticket (optional) → Explain (optional) → Discover → Plan → Check plan → Implement →
 Verify → Review → Handoff**. Each stage can be used alone and reads only the stage
-files that exist. Working files go in one folder per repo on your machine,
+files that exist. `eng-resume` can be run at any point to pick up a ticket. Working files go in one folder per repo on your machine,
 `$AGENT_PLANS_DIR/<repo>/` (default `~/.local/state/agent-plans/<repo>/`), never in the
 repo: ticket drafts, ticket explainers, discovery, verify, review and design notes, ticket plans, UI mockups, the debugger's
 scratch (`debug/<key>/`) and recordings (`recordings/`). `<repo>` is the main checkout's
 folder name, so every worktree of a repo shares it. Nothing there goes to git, so there is
-nothing to ignore; eng-handoff offers to delete a ticket's files when it's done, and
+nothing to ignore; eng-pr-handoff offers to delete a ticket's files when it's done, and
 deleting the whole folder is always safe.
 
 - **`eng-ticket` skill**: writes one small ticket from a rough idea, a bug report, a Slack
@@ -106,9 +106,12 @@ deleting the whole folder is always safe.
   Big-O), reading each pass guide only when it reaches that pass
   (`skills/eng-review/references/`). It skips the spec pass when the verify file matches
   HEAD. It validates every finding and returns one report.
-- **`eng-handoff` skill**: drafts the PR body and the ticket comment from the stage
+- **`eng-pr-handoff` skill**: drafts the PR body and the ticket comment from the stage
   files (open findings, what is not yet done, manual steps), with no AI attribution.
   Nothing is pushed or posted without an explicit yes.
+- **`eng-resume` skill**: picks up a ticket that another agent or session left half done.
+  It reads the stage files and git state, says what is done, stale or still open, and
+  recommends one next step. It changes nothing until you say yes.
 - **`finding-verifier` subagent**: one independent skeptic that tries to disprove the
   claims of `code-reviewer`, `plan-critic` or `plan-reviewer`.
 - **`ui-mockup` skill**: before a UI change is planned, builds 2-3 design options in the

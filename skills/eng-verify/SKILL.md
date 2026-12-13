@@ -177,7 +177,7 @@ writes the file in one call). Don't read it back. Content:
 ```
 
 **Review = yes**: write `<work dir>/<key>-review.md` **in the same shell call** as the
-verify file, so eng-review and eng-handoff see the review was done. Content:
+verify file, so eng-review and eng-pr-handoff see the review was done. Content:
 `**Verdict:**`, `**HEAD:**`, one line per finding (`F1 · High · category · file:line · ≤10
 words`), the Worth fixing line, the verifier's result in one line and the stamp lines.
 
@@ -195,6 +195,6 @@ Don't change code or the plan yet. Offer: apply the report's "Suggested plan upd
 (including Deviation log entries); fix the code for the "Fix code" deviations and the
 review's "Worth fixing" findings (as eng-implement's fix round: a new implementer,
 never the finished one); run eng-review only if the review didn't run here; or,
-when the verdict is Conforms and the review has no blocking findings, eng-handoff. If
+when the verdict is Conforms and the review has no blocking findings, eng-pr-handoff. If
 the change has UI files, offer eng-review's UI guideline skills. For a UI change, also offer a
 walkthrough recording with record-feature, if it is installed.

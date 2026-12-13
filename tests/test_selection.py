@@ -71,7 +71,7 @@ class CoreTests(SelectionCase):
 
     def test_requires_file_lists_the_skill_links(self):
         requires = self.m.load_requires()
-        self.assertEqual(len(requires), 7)
+        self.assertEqual(len(requires), 8)
         self.assertEqual(requires["skills/eng-review"], ["agents/code-reviewer", "agents/finding-verifier"])
         self.m.validate_requires(requires, self.load()[3])
 
@@ -126,6 +126,13 @@ class CoreTests(SelectionCase):
         self.assertNotIn("plan-architecture", cfg["selection"]["skills"])
         self.assertEqual(self.m.new_items(cfg, cat)["skills"],
                          [n for n in cat["skills"] if n not in sel["skills"]])
+
+    def test_eng_handoff_migrates_to_eng_pr_handoff(self):
+        cfg = {"selection": {"skills": {"eng-handoff": True}, "agents": {}, "mcp": {}}}
+        sel = self.m.saved_selection(cfg)
+        self.assertEqual(sel["skills"], {"eng-pr-handoff": True})
+        self.assertEqual(self.m.resolve_items(["eng-handoff"], {"skills": ["eng-pr-handoff"], "agents": [], "mcp": []}),
+                         [("skills", "eng-pr-handoff")])
 
     def test_migrated_selection_leaves_no_old_name_new(self):
         cat = {"skills": ["eng-plan", "eng-check-plan", "eng-verify", "eng-review"],

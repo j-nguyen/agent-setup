@@ -1,5 +1,5 @@
 ---
-name: eng-handoff
+name: eng-pr-handoff
 description: >
   Hand off finished work: "write the PR description", "draft the ticket comment", "prepare
   the handoff", "wrap this up", "ready to open the PR". Reads the stage files and drafts the

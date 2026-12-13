@@ -593,8 +593,10 @@ def validate_requires(requires: dict, cat: dict[str, list[str]]) -> None:
 
 
 # Skills that were renamed or split. An old name in a saved selection or on the command
-# line maps to the new names. Old names must not appear anywhere else in the repo.
+# line maps to the new names. Old names may also appear in tests, in INSTALL.md's upgrade
+# paragraph and in historical plans under docs/plans/, and nowhere else in the repo.
 SKILL_RENAMES: dict[str, list[str]] = {
+    "eng-handoff": ["eng-pr-handoff"],
     "review-changes": ["eng-review"],
     "implement-plan": ["eng-implement"],
     "debug-ticket": ["eng-discover"],
@@ -1768,6 +1770,8 @@ WORK_LS = ("python3 -c \"import os,glob,subprocess as s; g=s.run(['git','rev-par
             "me(os.path.dirname(g) if g else os.getcwd())); print('work dir:', w); [print(f, *[l.strip() for"
             " l in open(f) if l.startswith(('**HEAD:**', '**Tree clean:**'))] if f.endswith(('-verify.md', '-review.md')) el"
             "se []) for f in sorted(glob.glob(os.path.join(w, '*')))]\"")
+# The plan check hash, copied into the skills that compare it with the plan's `**Checked:**` line.
+PLAN_HASH = "sed '/^## Deviation log/,$d' <plan> | grep -vE '^\\*\\*(Status|Checked):\\*\\*' | sha256sum | cut -c1-12"
 SHELL_EXPANSION_RE = re.compile(r"\$\((?!\.\.\.\))|\$\{")
 
 
@@ -1785,6 +1789,9 @@ def validate_stage_writes(skills: list[tuple[str, Path]]) -> None:
                     raise ValueError(f"{ref}:{n}: work-dir lookup differs from WORK_LS in "
                                      f"bin/agent-setup; use exactly: {WORK_LS}")
         for n, line in enumerate(text.splitlines(), 1):
+            if "sha256sum" in line and PLAN_HASH not in line:
+                raise ValueError(f"{d / 'SKILL.md'}:{n}: plan hash command differs from PLAN_HASH in "
+                                 f"bin/agent-setup; use exactly: {PLAN_HASH}")
             if SHELL_EXPANSION_RE.search(line):
                 raise ValueError(f"{d / 'SKILL.md'}:{n}: `$(...)` or `${{...}}` in a command gets refused "
                                  "when nobody can approve it; use a plain command")

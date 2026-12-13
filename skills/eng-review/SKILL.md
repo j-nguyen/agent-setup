@@ -197,7 +197,7 @@ Relay a short version; the user can ask for the rest. Without an introduction, s
   it is an index, not a copy of the relay; don't write the same text twice. Don't read it
   back. The key is the
   lowercase ticket ID, else a kebab-case slug of the ticket title (eng-plan reuses it as
-  the plan slug). eng-handoff reads it.
+  the plan slug). eng-pr-handoff reads it.
 - **Don't change any code.** Offer to fix the "Worth fixing" findings and any UI guideline findings (with a
   plan and eng-implement installed, as its fix round: a new implementer, never the finished one), and offer
-  eng-handoff to draft the PR text. Post PR comments only if explicitly asked.
+  eng-pr-handoff to draft the PR text. Post PR comments only if explicitly asked.

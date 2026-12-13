@@ -288,11 +288,11 @@ Then **restart any open agent sessions** and try it in a real repo:
 - "review my changes before I merge" → `eng-review` skill → `code-reviewer` subagent
 - "does issue #123 reproduce?" (or paste a bug report) → `eng-discover` skill → `debugger` subagent
 - "plan this feature", then "check the plan", "implement the plan", "does it match the plan?"
-  → `eng-plan`, `eng-check-plan`, `eng-implement`, `eng-verify`; "write the PR description" → `eng-handoff`
+  → `eng-plan`, `eng-check-plan`, `eng-implement`, `eng-verify`; "write the PR description" → `eng-pr-handoff`; "where was I on PROJ-123?" → `eng-resume`
 
 Upgrading from the earlier skill names? A saved choice that uses them is rewritten to
 the new `eng-*` names on the next `sync` (the old planning skill becomes `eng-plan`,
-`eng-check-plan` and `eng-verify`), and the old names still work on the command line.
+`eng-check-plan` and `eng-verify`; `eng-handoff` became `eng-pr-handoff`), and the old names still work on the command line.
 The map is `SKILL_RENAMES` in `bin/agent-setup`.
 
 ## 5. Day to day

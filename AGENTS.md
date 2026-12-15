@@ -1,8 +1,9 @@
 # agent-setup: instructions for AI agents
 
 This repo is the single source for the user's skills, subagents and MCP servers.
-`bin/agent-setup` installs them globally into Claude Code, Codex, OpenCode and
-`~/.agents/skills`. The human manual is `INSTALL.md`, and the formats are in `README.md`.
+`bin/agent-setup` installs them globally for Claude Code, Codex, OpenCode, Cursor Agent
+and Antigravity. Other tools can read `~/.agents/skills`. The manual is `INSTALL.md`.
+See `README.md` for the file formats.
 
 ## Setting up (when asked to install, set up, or update this)
 
@@ -38,8 +39,8 @@ Follow these steps exactly. Don't improvise the install.
    runs `doctor`. If the user doesn't want the PATH link, add `--no-path`.
 7. **Hand off the manual steps.** OAuth sign-ins open a browser, so you can't do
    them. Tell the user which ones `doctor` flagged (`todo`): Claude Code `/mcp`,
-   `codex mcp login <name>`, `opencode mcp auth <name>`. Also tell them to restart
-   open agent sessions.
+   `codex mcp login <name>`, `opencode mcp auth <name>`, `cursor-agent mcp login <name>`
+   or `/mcp` in `agy`. Also tell them to restart open agent sessions.
 8. **Report.** Say what was installed, any skipped items, and what's left for the user.
 
 To update: `git pull`, then steps 2, 3 and 6 (the tracker choice and the item choice are kept).
@@ -57,8 +58,8 @@ To remove everything: `./bin/agent-setup uninstall`, and only if the user asks.
   *when to use it*: agents choose skills from this text alone, so list the
   phrasings users actually say.
 - Subagents go in `agents/<name>.md`, in the neutral format described in
-  README.md. Never edit the generated copies in `~/.claude`, `~/.codex` or
-  `~/.config/opencode`.
+  README.md. Never edit the generated copies in `~/.claude`, `~/.codex`,
+  `~/.config/opencode`, `~/.cursor/plugins/local/agent-setup` or `~/.gemini/config`.
 - MCP servers go in `mcp/<name>.json`. Never put secret values there.
   Reference env vars with `env_from`, `bearer_token_env` or `headers_from_env`.
 - Keep skills and subagents tool-agnostic. Don't name tools that only one agent

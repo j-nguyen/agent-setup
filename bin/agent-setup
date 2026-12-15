@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -43,6 +44,15 @@ def codex_home() -> Path:
 def opencode_home() -> Path:
     xdg = os.environ.get("XDG_CONFIG_HOME", str(home() / ".config"))
     return Path(xdg) / "opencode"
+
+
+def cursor_plugin() -> Path:
+    # cursor-agent reads local plugin agents and rules. It skips ~/.cursor/agents.
+    return home() / ".cursor" / "plugins" / "local" / "agent-setup"
+
+
+def antigravity_home() -> Path:
+    return home() / ".gemini" / "config"
 
 
 def state_file() -> Path:
@@ -253,6 +263,11 @@ def load_agents() -> list[dict]:
 CLAUDE_READ_ONLY_TOOLS = "Read, Grep, Glob, Bash"
 
 
+def markdown_agent(a: dict, meta: dict) -> str:
+    note = GENERATED.format(src=a["src"].relative_to(REPO))
+    return yaml_frontmatter(meta) + f"\n<!-- {note} -->\n\n" + a["body"].rstrip() + "\n"
+
+
 def render_claude(a: dict) -> str:
     meta = {"name": a["name"], "description": a["description"]}
     overrides = a["meta"].get("claude") or {}
@@ -261,8 +276,7 @@ def render_claude(a: dict) -> str:
     if a["access"] == "read-only" and "disallowedTools" not in overrides:
         meta["tools"] = CLAUDE_READ_ONLY_TOOLS
     meta.update(overrides)
-    note = GENERATED.format(src=a["src"].relative_to(REPO))
-    return yaml_frontmatter(meta) + f"\n<!-- {note} -->\n\n" + a["body"].rstrip() + "\n"
+    return markdown_agent(a, meta)
 
 
 def render_codex(a: dict) -> str:
@@ -289,29 +303,51 @@ def render_opencode(a: dict) -> str:
     if "permission" in overrides and isinstance(meta.get("permission"), dict):
         meta["permission"] = {**meta["permission"], **overrides.pop("permission")}
     meta.update(overrides)
-    note = GENERATED.format(src=a["src"].relative_to(REPO))
-    return yaml_frontmatter(meta) + f"\n<!-- {note} -->\n\n" + a["body"].rstrip() + "\n"
+    return markdown_agent(a, meta)
+
+
+def render_cursor(a: dict) -> str:
+    meta = {"name": a["name"], "description": a["description"]}
+    if a["access"] == "read-only":
+        meta["permissionMode"] = "readonly"
+    meta.update(a["meta"].get("cursor") or {})
+    return markdown_agent(a, meta)
+
+
+def render_antigravity(a: dict) -> str:
+    meta = {"name": a["name"], "description": a["description"], "subagent": True}
+    if a["access"] == "read-only":
+        meta["tools"] = ["read_file", "run_command", "call_mcp_tool", "send_message"]
+    meta.update(a["meta"].get("antigravity") or {})
+    return markdown_agent(a, meta)
 
 
 # --------------------------------------------------------------------------- #
 # Targets
 # --------------------------------------------------------------------------- #
 def targets() -> dict:
+    shared = home() / ".agents" / "skills"
     return {
         "claude": {"skills": home() / ".claude" / "skills",
                    "agents": home() / ".claude" / "agents", "ext": ".md", "render": render_claude},
-        "codex": {"skills": home() / ".agents" / "skills",  # also read by OpenCode, Cursor, Gemini, etc.
+        "codex": {"skills": shared,
                   "agents": codex_home() / "agents", "ext": ".toml", "render": render_codex},
-        "opencode": {"skills": home() / ".agents" / "skills",
+        "opencode": {"skills": shared,
                      "agents": opencode_home() / "agents", "ext": ".md", "render": render_opencode},
+        "cursor": {"skills": shared,
+                   "agents": cursor_plugin() / "agents", "ext": ".md", "render": render_cursor},
+        "antigravity": {"skills": shared,
+                        "agents": antigravity_home() / "agents", "ext": ".md", "render": render_antigravity},
     }
 
 
-MCP_TOOLS = ("claude", "codex", "opencode")
+TOOL_CLIS = {"claude": "claude", "codex": "codex", "opencode": "opencode",
+             "cursor": "cursor-agent", "antigravity": "agy"}
+MCP_TOOLS = tuple(TOOL_CLIS)
 
 
 def empty_manifest() -> dict:
-    return {"skills": [], "agents": [], "instructions": [], "mcp": {t: [] for t in MCP_TOOLS},
+    return {"skills": [], "agents": [], "plugins": [], "instructions": [], "mcp": {t: [] for t in MCP_TOOLS},
             "work_access": {}}
 
 
@@ -332,7 +368,7 @@ def save_manifest(m: dict, dry: bool) -> None:
     p = state_file()
     p.parent.mkdir(parents=True, exist_ok=True)
     out = {"skills": sorted(set(m["skills"])), "agents": sorted(set(m["agents"])),
-           "instructions": sorted(set(m["instructions"])),
+           "plugins": sorted(set(m["plugins"])), "instructions": sorted(set(m["instructions"])),
            "mcp":{t: sorted(set(v)) for t, v in m["mcp"].items()},
            "work_access": dict(sorted((m.get("work_access") or {}).items()))}
     p.write_text(json.dumps(out, indent=2) + "\n")
@@ -868,23 +904,58 @@ def cmd_select(args) -> int:
     return 0
 
 
-def mcp_claude(s: dict) -> dict:
+def mcp_command_or_url(s: dict, env_prefix: str) -> dict:
+    def ref(name: str) -> str:
+        return env_prefix + name + "}"
+
     if "command" in s:
         out = {"type": "stdio", "command": s["command"], "args": s.get("args", [])}
         env = dict(s.get("env", {}))
-        env.update({v: "${" + v + "}" for v in s.get("env_from", [])})
+        env.update({v: ref(v) for v in s.get("env_from", [])})
         if env:
             out["env"] = env
     else:
         out = {"type": "http", "url": s["url"]}
         headers = dict(s.get("headers", {}))
-        headers.update({h: "${" + v + "}" for h, v in s.get("headers_from_env", {}).items()})
+        headers.update({h: ref(v) for h, v in s.get("headers_from_env", {}).items()})
         if s.get("bearer_token_env"):
-            headers["Authorization"] = "Bearer ${" + s["bearer_token_env"] + "}"
+            headers["Authorization"] = "Bearer " + ref(s["bearer_token_env"])
         if headers:
             out["headers"] = headers
+    return out
+
+
+def mcp_claude(s: dict) -> dict:
+    out = mcp_command_or_url(s, "${")
     out.update(s.get("claude", {}))
     return out
+
+
+def mcp_cursor(s: dict) -> dict:
+    out = mcp_command_or_url(s, "${env:")
+    if "cwd" in s:
+        out["cwd"] = s["cwd"]
+    out.update(s.get("cursor", {}))
+    return out
+
+
+def mcp_antigravity(s: dict) -> dict:
+    # Local servers inherit the environment. Global HTTP configs cannot expand shell variables.
+    out = {k: s[k] for k in ("command", "args", "cwd", "env", "headers") if k in s}
+    if "url" in s:
+        out["serverUrl"] = s["url"]
+    if s.get("enabled") is False:
+        out["disabled"] = True
+    out.update(s.get("antigravity", {}))
+    return out
+
+
+def mcp_skip_reason(tool: str, spec: dict) -> str:
+    if tool == "cursor" and spec.get("enabled") is False:
+        return "disabled in the source"
+    if tool == "antigravity" and (spec.get("bearer_token_env") or spec.get("headers_from_env")):
+        return "Antigravity needs a plugin for environment-backed HTTP headers"
+    return ""
 
 
 def mcp_codex(s: dict) -> dict:
@@ -1041,8 +1112,55 @@ class CodexMcp(McpBackend):
         return "".join(out)
 
 
-class OpencodeMcp(McpBackend):
+class JsonMcp(McpBackend):
+    keys = ("mcpServers",)
+
+    def path(self) -> Path:
+        raise NotImplementedError
+
+    def default_config(self) -> dict:
+        return {}
+
+    def _load(self) -> dict:
+        p = self.path()
+        text = p.read_text(encoding="utf-8") if p.exists() else ""
+        # agy creates an empty mcp_config.json before the first server is added.
+        if not text.strip():
+            return self.default_config()
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError as e:
+            raise ValueError(f"{p} has comments or is not plain JSON; can't edit it safely ({e})") from e
+
+    def _servers(self, cfg: dict) -> dict:
+        node = cfg
+        for key in self.keys:
+            if not isinstance(node, dict):
+                raise ValueError(f"{self.path()}: expected a JSON object")
+            node = node.setdefault(key, {})
+        if not isinstance(node, dict):
+            raise ValueError(f"{self.path()}: expected a JSON object at {'.'.join(self.keys)}")
+        return node
+
+    def current(self) -> dict:
+        return self._servers(self._load())
+
+    def apply(self, desired: dict, remove: set, dry: bool) -> None:
+        cfg = self._load()
+        servers = self._servers(cfg)
+        before = servers.copy()
+        for n in remove:
+            servers.pop(n, None)
+        servers.update(desired)
+        if dry or servers == before:
+            return
+        self.path().parent.mkdir(parents=True, exist_ok=True)
+        self.path().write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+class OpencodeMcp(JsonMcp):
     tool = "opencode"
+    keys = ("mcp", "servers")
 
     def path(self) -> Path:
         for n in ("opencode.json", "opencode.jsonc"):
@@ -1050,33 +1168,27 @@ class OpencodeMcp(McpBackend):
                 return opencode_home() / n
         return opencode_home() / "opencode.json"
 
-    def _load(self) -> dict:
-        p = self.path()
-        if not p.exists():
-            return {"$schema": "https://opencode.ai/config.json"}
-        try:
-            return json.loads(p.read_text())
-        except json.JSONDecodeError as e:
-            raise ValueError(f"{p} has comments or is not plain JSON; can't edit it safely ({e})") from e
+    def default_config(self) -> dict:
+        return {"$schema": "https://opencode.ai/config.json"}
 
-    def current(self) -> dict:
-        return ((self._load().get("mcp") or {}).get("servers")) or {}
 
-    def apply(self, desired: dict, remove: set, dry: bool) -> None:
-        cfg = self._load()
-        servers = cfg.setdefault("mcp", {}).setdefault("servers", {})
-        before = json.dumps(cfg, sort_keys=True)
-        for n in remove:
-            servers.pop(n, None)
-        servers.update(desired)
-        if dry or json.dumps(cfg, sort_keys=True) == before:
-            return
-        self.path().parent.mkdir(parents=True, exist_ok=True)
-        self.path().write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
+class CursorMcp(JsonMcp):
+    tool = "cursor"
+
+    def path(self) -> Path:
+        return home() / ".cursor" / "mcp.json"
+
+
+class AntigravityMcp(JsonMcp):
+    tool = "antigravity"
+
+    def path(self) -> Path:
+        return antigravity_home() / "mcp_config.json"
 
 
 MCP_BACKENDS = {"claude": (ClaudeMcp, mcp_claude), "codex": (CodexMcp, mcp_codex),
-                "opencode": (OpencodeMcp, mcp_opencode)}
+                "opencode": (OpencodeMcp, mcp_opencode), "cursor": (CursorMcp, mcp_cursor),
+                "antigravity": (AntigravityMcp, mcp_antigravity)}
 
 
 def sync_mcp(servers: list[dict], tools: list[str], old: dict, new: dict, dry: bool, adopt: bool) -> int:
@@ -1095,6 +1207,9 @@ def sync_mcp(servers: list[dict], tools: list[str], old: dict, new: dict, dry: b
             continue
         desired, adopted = {}, set()
         for s in servers:
+            if reason := mcp_skip_reason(tool, s["spec"]):
+                print(f"  skip      {tool}:{s['name']}  ({reason})")
+                continue
             name, cfg = s["name"], render(s["spec"])
             label = f"{tool}:{name}"
             if name in current and name not in managed_before:
@@ -1111,7 +1226,7 @@ def sync_mcp(servers: list[dict], tools: list[str], old: dict, new: dict, dry: b
             else:
                 print(f"  {'update' if name in current else 'add':<9} {label}")
             desired[name] = cfg
-        stale = managed_before - {s["name"] for s in servers}
+        stale = managed_before - set(desired)
         for n in sorted(stale):
             print(f"  remove    {tool}:{n}")
         # Claude only needs calls for servers that actually change.
@@ -1159,7 +1274,8 @@ INSTR_END = instr_end("memory")
 def instruction_files() -> dict[str, Path]:
     return {"claude": home() / ".claude" / "CLAUDE.md",
             "codex": codex_home() / "AGENTS.md",
-            "opencode": opencode_home() / "AGENTS.md"}
+            "opencode": opencode_home() / "AGENTS.md",
+            "antigravity": antigravity_home() / "AGENTS.md"}
 
 
 def load_instruction_block(name: str = "memory") -> str | None:
@@ -1173,6 +1289,16 @@ def load_instruction_block(name: str = "memory") -> str | None:
 def instruction_blocks() -> dict[str, str]:
     """Every managed block that has a source file, by name, in install order."""
     return {n: b for n in INSTR_NAMES if (b := load_instruction_block(n))}
+
+
+def cursor_plugin_files(servers: set[str]) -> dict[Path, str]:
+    root = cursor_plugin()
+    rule = yaml_frontmatter({"alwaysApply": True})
+    for name, block in instruction_blocks().items():
+        if instr_selected(name, servers):
+            rule += "\n" + block + "\n"
+    return {root / ".cursor-plugin" / "plugin.json": json.dumps({"name": root.name}, indent=2) + "\n",
+            root / "rules" / "agent-setup.mdc": rule}
 
 
 def _block_span(text: str, path: Path, name: str = "memory") -> tuple[int, int] | None:
@@ -1273,6 +1399,23 @@ def remove_managed(path: Path, dry: bool) -> None:
         log("remove", path)
         if not dry:
             path.unlink()
+
+
+def sync_generated(path: Path, content: str, tool: str, old: list, new: list, dry: bool) -> int:
+    if path.is_symlink() or (path.exists() and (str(path) not in old or not path.is_file())):
+        if str(path) in old:
+            new.append(str(path))
+        log("CONFLICT", path, "exists and is not managed by agent-setup; skipped")
+        return 1
+    new.append(str(path))
+    if path.is_file() and path.read_text(encoding="utf-8") == content:
+        log("ok", path)
+    else:
+        log("write", path, tool)
+        if not dry:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+    return 0
 
 
 # --------------------------------------------------------------------------- #
@@ -1385,6 +1528,10 @@ def sync_work_access(tools: list[str], old: dict, new: dict, dry: bool) -> None:
             _grant(tool, prev, False, dry)
             access.pop(tool)
     for tool in tools:
+        if tool in ("cursor", "antigravity"):
+            print(f"  note      {tool}: if work dir access is needed, start with "
+                  f"`{TOOL_CLIS[tool]} --add-dir {shlex.quote(root)}`")
+            continue
         result = _grant(tool, root, True, dry)
         if result == "added":
             access[tool] = root
@@ -1396,7 +1543,8 @@ def sync_work_access(tools: list[str], old: dict, new: dict, dry: bool) -> None:
 
 
 def cmd_sync(args) -> int:
-    chosen = args.targets.split(",") if args.targets else list(targets())
+    aliases = {cli: tool for tool, cli in TOOL_CLIS.items()}
+    chosen = [aliases.get(t, t) for t in args.targets.split(",")] if args.targets else list(targets())
     tmap = {k: v for k, v in targets().items() if k in chosen}
     if unknown := set(chosen) - set(targets()):
         print(f"unknown target(s): {', '.join(sorted(unknown))}", file=sys.stderr)
@@ -1406,8 +1554,8 @@ def cmd_sync(args) -> int:
     cat = catalog(skills, agents, servers)
     requires = load_requires()
     validate_requires(requires, cat)
-    for t in tmap:  # same for the instruction files: unbalanced markers stop the sync before any write
-        path = instruction_files()[t]
+    instructions = {t: path for t, path in instruction_files().items() if t in tmap}
+    for path in instructions.values():
         for name in INSTR_NAMES:
             _block_span(read_text_exact(path), path, name)
     cfg = load_user_config()
@@ -1419,6 +1567,15 @@ def cmd_sync(args) -> int:
     old = load_manifest()
     new = empty_manifest()
     new["mcp"] = {t: list(v) for t, v in old["mcp"].items()}  # tools not in this run keep theirs
+    if "cursor" in tmap:
+        root = cursor_plugin()
+        # A plugin also loads any hooks and commands in its folder.
+        managed = str(root / ".cursor-plugin" / "plugin.json") in old["plugins"]
+        if root.is_symlink() or (root.exists() and (not root.is_dir() or (not managed and any(root.iterdir())))):
+            log("CONFLICT", root, "Cursor plugin already exists outside agent-setup")
+            return 1
+    else:
+        new["plugins"] = old["plugins"]
     # Keep entries for targets not part of this run so they aren't pruned or forgotten.
     skipped_paths = ({str(t["skills"]) for k, t in targets().items() if k not in tmap}
                      - {str(t["skills"]) for t in tmap.values()})
@@ -1452,19 +1609,12 @@ def cmd_sync(args) -> int:
         for a in agents:
             dest = t["agents"] / f"{a['name']}{t['ext']}"
             content = t["render"](a)
-            new["agents"].append(str(dest))
-            if dest.exists() and str(dest) not in old["agents"]:
-                log("CONFLICT", dest, "exists and is not managed by agent-setup; skipped")
-                new["agents"].remove(str(dest))
-                conflicts += 1
-                continue
-            if dest.is_file() and dest.read_text(encoding="utf-8") == content:
-                log("ok", dest)
-                continue
-            log("write", dest, tname)
-            if not args.dry_run:
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_text(content, encoding="utf-8")
+            conflicts += sync_generated(dest, content, tname, old["agents"], new["agents"], args.dry_run)
+
+    if "cursor" in tmap:
+        print("Cursor plugin:")
+        for path, content in cursor_plugin_files(eff["mcp"]).items():
+            conflicts += sync_generated(path, content, "cursor", old["plugins"], new["plugins"], args.dry_run)
 
     # Prune things we installed previously that no longer have a source.
     for p in set(old["skills"]) - set(new["skills"]):
@@ -1478,9 +1628,9 @@ def cmd_sync(args) -> int:
         else:
             remove_managed(Path(p), args.dry_run)
 
-    conflicts += sync_mcp(servers, [t for t in MCP_TOOLS if t in tmap], old, new, args.dry_run, args.adopt)
-    sync_instructions([t for t in MCP_TOOLS if t in tmap], old, new, args.dry_run, eff["mcp"])
-    sync_work_access([t for t in MCP_TOOLS if t in tmap], old, new, args.dry_run)
+    conflicts += sync_mcp(servers, list(tmap), old, new, args.dry_run, args.adopt)
+    sync_instructions(list(instructions), old, new, args.dry_run, eff["mcp"])
+    sync_work_access(list(tmap), old, new, args.dry_run)
 
     save_manifest(new, args.dry_run)
     if args.dry_run:
@@ -1492,8 +1642,15 @@ def cmd_sync(args) -> int:
 
 def cmd_uninstall(args) -> int:
     m = load_manifest()
-    for p in m["skills"] + m["agents"]:
+    for p in m["skills"] + m["agents"] + m["plugins"]:
         remove_managed(Path(p), args.dry_run)
+    if m["plugins"] and not args.dry_run:
+        root = cursor_plugin()
+        for folder in (root / "agents", root / "rules", root / ".cursor-plugin", root):
+            try:
+                folder.rmdir()
+            except OSError:  # Leave any user files in place.
+                pass
     for p in m["instructions"]:
         remove_block(Path(p), args.dry_run)
     for tool, names in m["mcp"].items():
@@ -1523,7 +1680,7 @@ def cmd_status(_args) -> int:
     for note in notes:
         print(f"  {note}")
     print(f"Installed ({state_file()}):")
-    for p in m["skills"] + m["agents"]:
+    for p in m["skills"] + m["agents"] + m["plugins"]:
         path = Path(p)
         state = "ok" if (path.exists() or path.is_symlink()) else "MISSING"
         print(f"  {state:<8} {p}")
@@ -1573,6 +1730,31 @@ def claude_auto_memory_off() -> tuple[bool, str]:
     return False, "still on (autoMemoryEnabled is not false); the memory server is meant to replace it"
 
 
+def antigravity_mcp_blocked() -> bool:
+    """Check the latest Enterprise policy in the current agy log. Never print log contents."""
+    import subprocess
+    import time
+
+    log = home() / ".gemini" / "antigravity-cli" / "cli.log"
+    try:
+        if not log.is_file() or time.time() - log.stat().st_mtime > 86400:
+            return False
+        with log.open("rb") as f:
+            size = f.seek(0, os.SEEK_END)
+            f.seek(max(0, size - 1024 * 1024))
+            lines = f.read().splitlines()
+        policy = next((line for line in reversed(lines) if re.match(
+            rb"^I\d{4} [\d:.]+\s+\d+ businessaicode\.go:\d+\] Fetched BAIC FetchConfigResponse: ", line)), b"")
+        # The CLI omits the false mcp_enabled field from its protobuf text.
+        if not re.search(rb"\badmin_controls:\{.*?\bmcp_controls:\{\s*(?:mcp_enabled:false\s*)?\}", policy):
+            return False
+        status = subprocess.run(["agy", "login", "--status"], stdin=subprocess.DEVNULL,
+                                capture_output=True, timeout=5)
+        return status.returncode == 0 and b"Google Cloud / Enterprise" in status.stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def cmd_doctor(_args) -> int:
     """Check prerequisites, sources and installed state; exit 1 if anything needs fixing."""
     import shutil
@@ -1591,9 +1773,9 @@ def cmd_doctor(_args) -> int:
     report(bool(shutil.which("git")), "git on PATH", "install git")
     on_path = shutil.which("agent-setup")
     print(f"  {'ok  ' if on_path else 'info'} agent-setup on PATH: {on_path or 'no (run ./install.sh to add it)'}")
-    found = {t: shutil.which(t) for t in MCP_TOOLS}
+    found = {t: shutil.which(cli) for t, cli in TOOL_CLIS.items()}
     for t, p in found.items():
-        print(f"  {'ok  ' if p else 'info'} {t} CLI: {p or 'not installed (its targets are still written)'}")
+        print(f"  {'ok  ' if p else 'info'} {TOOL_CLIS[t]} CLI: {p or 'not installed (its targets are still written)'}")
 
     print("Sources")
     try:
@@ -1632,11 +1814,28 @@ def cmd_doctor(_args) -> int:
             if not ok:
                 state = "out of date" if dest.exists() else "missing"
                 report(False, f"subagent {a['name']} for {tname} {state} ({dest})", "run `agent-setup sync`")
+    for path, expected in cursor_plugin_files(eff["mcp"]).items():
+        if read_text_exact(path) != expected:
+            stale += 1
+            report(False, f"Cursor plugin missing or out of date ({path})", "run `agent-setup sync`")
     for tool in MCP_TOOLS:
+        backend, render = MCP_BACKENDS[tool]
+        try:
+            installed = backend().current() if tool in ("cursor", "antigravity") else None
+        except (OSError, ValueError) as e:
+            stale += 1
+            report(False, f"{tool}: {e}")
+            continue
         for s in servers:
+            if reason := mcp_skip_reason(tool, s["spec"]):
+                print(f"  info {tool}:{s['name']} skipped ({reason})")
+                continue
             if s["name"] not in m["mcp"].get(tool, []):
                 stale += 1
                 report(False, f"MCP server {s['name']} not installed for {tool}", "run `agent-setup sync`")
+            elif installed is not None and installed.get(s["name"]) != render(s["spec"]):
+                stale += 1
+                report(False, f"MCP server {s['name']} out of date for {tool}", "run `agent-setup sync`")
     for name, block in instruction_blocks().items():
         if not instr_selected(name, eff["mcp"]):
             continue
@@ -1646,7 +1845,7 @@ def cmd_doctor(_args) -> int:
             if not ok:
                 report(False, f"{name} instructions missing or out of date for {tool} ({path})",
                        "run `agent-setup sync`")
-    gone = [p for p in m["skills"] + m["agents"] if not (Path(p).exists() or Path(p).is_symlink())]
+    gone = [p for p in m["skills"] + m["agents"] + m["plugins"] if not (Path(p).exists() or Path(p).is_symlink())]
     for p in gone:
         report(False, f"installed file missing: {p}", "run `agent-setup sync`")
     if not stale and not gone:
@@ -1684,8 +1883,8 @@ def cmd_doctor(_args) -> int:
                                    stdin=subprocess.DEVNULL).stdout.strip()
             except (OSError, subprocess.SubprocessError):
                 v = ""
-            m = re.search(r"(\d+)", v)
-            major = int(m.group(1)) if m else 0
+            version_match = re.search(r"(\d+)", v)
+            major = int(version_match.group(1)) if version_match else 0
             if major and major < 12:
                 report(False, f"psql: {psql} {v} (version 12 or newer needed for --csv)",
                        "install a PostgreSQL 12+ client")
@@ -1726,6 +1925,13 @@ def cmd_doctor(_args) -> int:
         if t.get("mcp"):
             print(f"  ok   {t['label']}: via MCP server `{t['mcp']}` (sign-in status below)")
 
+    agy_blocked = bool(found["antigravity"] and m["mcp"]["antigravity"]) and antigravity_mcp_blocked()
+    if agy_blocked:
+        print("Antigravity MCP access")
+        report(False, "The last Gemini Enterprise policy in the agy log did not enable MCP.",
+               "Ask the project admin to check Settings > AI developer tools > Security > MCP servers. "
+               "Restart agy after the change and check /mcp.")
+
     # Only remote (url) servers can need a sign-in; local stdio servers never do.
     remote = [s for s in servers if "url" in s["spec"]]
     if remote:
@@ -1751,6 +1957,12 @@ def cmd_doctor(_args) -> int:
             if found["opencode"] and not oauth_off:
                 print(f"  info opencode:{s['name']}: check with `opencode mcp list`; "
                       f"sign in with `opencode mcp auth {s['name']}`")
+            if found["cursor"] and not mcp_skip_reason("cursor", s["spec"]):
+                print(f"  info cursor:{s['name']}: check with `cursor-agent mcp list`. "
+                      f"If needed, run `cursor-agent mcp login {s['name']}`")
+            if found["antigravity"] and not agy_blocked and not mcp_skip_reason("antigravity", s["spec"]):
+                print(f"  info antigravity:{s['name']}: open /mcp in agy. "
+                      "If it shows Auth Needed, press Enter and choose Authenticate.")
 
     print(f"\n{'All good.' if not problems else f'{problems} thing(s) to fix (see FIX lines above).'}")
     return 1 if problems else 0
@@ -2031,7 +2243,8 @@ def main() -> int:
     s.add_argument("-n", "--dry-run", action="store_true")
     s.add_argument("--adopt", action="store_true",
                    help="take over MCP servers that already exist under the same name")
-    s.add_argument("-t", "--targets", help=f"comma list, default all: {','.join(targets())}")
+    s.add_argument("-t", "--targets", help=f"defaults to {','.join(targets())}. "
+                   "Use cursor-agent for cursor or agy for antigravity.")
     s.add_argument("-y", "--yes", action="store_true",
                    help="never ask: skip new items that are not in your saved choice")
     s.set_defaults(fn=cmd_sync)

@@ -46,7 +46,7 @@ command -v python3 >/dev/null 2>&1 || { echo "python3 not found: install Python 
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' \
   || { echo "Python 3.11+ required (found $(python3 -V 2>&1))" >&2; exit 1; }
 command -v git >/dev/null 2>&1 || { echo "git not found" >&2; exit 1; }
-for t in claude codex opencode; do
+for t in claude codex opencode cursor-agent agy; do
   if command -v "$t" >/dev/null 2>&1; then echo "  found $t"; else echo "  $t not installed (its files are still written, ready for later)"; fi
 done
 chmod +x "$BIN"
@@ -126,7 +126,8 @@ cat <<'EOF'
 Done. Remaining steps:
   - If doctor listed MCP sign-ins as "todo", do those (they open a browser):
       Claude Code: /mcp   Codex: codex mcp login <name>   OpenCode: opencode mcp auth <name>
-  - Restart any open Claude Code / Codex / OpenCode sessions to pick up the new skills.
+      Cursor Agent: cursor-agent mcp login <name>   Antigravity: /mcp in agy
+  - Restart open agent sessions to load the new skills and subagents.
 
 Try it: in any repo, ask "review my changes" or "does issue #123 reproduce?".
 EOF

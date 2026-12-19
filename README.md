@@ -1,8 +1,8 @@
 # agent-setup
 
-One place to write **skills**, **subagents** and **MCP servers** once, then install them into every
-coding agent: Claude Code, Codex and OpenCode, plus any agent that reads the
-shared `~/.agents/skills` directory (Cursor, Gemini CLI, Amp, and others).
+Write **skills**, **subagents** and **MCP servers** once. Install them for Claude Code,
+Codex, OpenCode, Cursor Agent CLI and Google Antigravity. Other agents can read
+the skills in `~/.agents/skills`.
 
 ## Quick start
 
@@ -141,10 +141,8 @@ deleting the whole folder is always safe.
     `project_path` to each tool. Use `search` with `compact=true` for short
     excerpts and `get` for the full note. Pass the revision from `get` to
     `update` or `forget` to reject the change if another session edited the note.
-  - *Guidance:* `sync` also writes a managed block (from `shared/memory-instructions.md`)
-    into `~/.claude/CLAUDE.md`, `$CODEX_HOME/AGENTS.md` and
-    `~/.config/opencode/AGENTS.md`, telling agents to use this server only. Text
-    outside the markers is never touched, and `uninstall` removes just the block.
+  - *Guidance* comes from `shared/memory-instructions.md`. See [Where things go](#where-things-go).
+    In shared instruction files, `sync` and `uninstall` only change the marked blocks.
   - *Import:* `python3 mcp/servers/memory.py import-claude [--dry-run]` copies your
     Claude Code auto-memory (`~/.claude/projects/*/memory/*.md`) into the store. It
     never moves or deletes the originals, skips names that already exist and can be
@@ -304,19 +302,28 @@ evals/                     eval harness for the skills and subagents (see evals/
 
 ## Where things go
 
-| Kind      | Claude Code                 | Codex                         | OpenCode                          |
-|-----------|-----------------------------|-------------------------------|-----------------------------------|
-| Skills    | `~/.claude/skills/<name>` → | `~/.agents/skills/<name>` →   | `~/.agents/skills/<name>` →       |
-| Subagents | `~/.claude/agents/<name>.md`| `~/.codex/agents/<name>.toml` | `~/.config/opencode/agents/<name>.md` |
-| MCP       | user scope via `claude mcp add-json` | managed block in `~/.codex/config.toml` | `mcp.servers` in `~/.config/opencode/opencode.json` |
-| Memory guidance | managed block in `~/.claude/CLAUDE.md` | managed block in `~/.codex/AGENTS.md` | managed block in `~/.config/opencode/AGENTS.md` |
+| Target | Subagents | MCP servers | Instructions |
+|---|---|---|---|
+| `claude` | `~/.claude/agents/<name>.md` | User scope via `claude mcp add-json` | `~/.claude/CLAUDE.md` |
+| `codex` | `~/.codex/agents/<name>.toml` | Managed block in `~/.codex/config.toml` | `~/.codex/AGENTS.md` |
+| `opencode` | `~/.config/opencode/agents/<name>.md` | `mcp.servers` in `~/.config/opencode/opencode.json` | `~/.config/opencode/AGENTS.md` |
+| `cursor` | Plugin `agents/<name>.md` | `mcpServers` in `~/.cursor/mcp.json` | Plugin `rules/agent-setup.mdc` |
+| `antigravity` | `~/.gemini/config/agents/<name>.md` | `mcpServers` in `~/.gemini/config/mcp_config.json` | `~/.gemini/config/AGENTS.md` |
 
-- **Skills are symlinks** back into this repo, so edits are live without re-syncing.
+Cursor Agent CLI reads the [local plugin](https://docs.grok.com/build/agents-window/plugins)
+in `~/.cursor/plugins/local/agent-setup/` when local imports are allowed.
+The CLI skips [home folder subagents](https://docs.grok.com/build/agents-window/customize-cursor)
+in `~/.cursor/agents/`. The plugin includes an always-on rule for the selected instructions.
+The [Antigravity app and CLI](https://antigravity.google/docs/customization-discovery/) share one config.
+
+- **Skills are symlinks** in `~/.claude/skills` for Claude Code and `~/.agents/skills` for the other tools.
+  They point back into this repo, so edits are live without re-syncing.
   Run `sync` again only after adding, renaming or removing a skill.
 - **Subagents are rendered** into each tool's own format, because the formats differ.
   Re-run `sync` after every edit.
 - Paths honor `CODEX_HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME`.
-- `--targets claude,codex` limits a run to some tools.
+- `agent-setup sync --targets cursor,antigravity` limits a run to those tools.
+  You can also use `--targets cursor-agent,agy`. Changes to shared skills reach all readers.
 
 ## Safety
 
@@ -339,6 +346,10 @@ codex:
   model_reasoning_effort: high
 opencode:
   temperature: 0.1
+cursor:
+  permissionMode: readonly
+antigravity:
+  model: inherit
 ---
 
 The subagent's system prompt.
@@ -354,6 +365,12 @@ How `access` maps to each tool:
 
 In Claude Code, a `read-only` subagent still has Bash so it can run things like
 `git diff`. Its instructions should say not to change anything.
+
+Cursor plugin agents use `permissionMode: readonly` for `read-only`.
+[Antigravity subagents](https://antigravity.google/docs/subagents/) use `subagent: true`.
+For `read-only`, they can read files, run commands, call MCP tools and reply to the parent.
+Commands and MCP tools can still write data. Keep the read-only instructions in the prompt.
+Both tools inherit the normal tool permissions for `edit` and `full`.
 
 **Shared reference files.** A line like `<!-- include: skills/<skill>/references/x.md -->`
 in a subagent body is replaced at sync time with that file's contents (the path is
@@ -388,21 +405,26 @@ replaced at sync time with the absolute path of this checkout (that is how
 }
 ```
 
-Optional: `"enabled": false`, plus `"claude"`, `"codex"` and `"opencode"` objects whose
-keys are merged as-is into that tool's entry (e.g. `"opencode": {"codemode": false}`).
+Use `"enabled": false` to mark a server as disabled. Cursor skips disabled servers.
+Add a `claude`, `codex`, `opencode`, `cursor` or `antigravity` object to override
+fields for that tool. For example, `mcp/codegraph.json` passes the workspace path to Cursor.
 Source files must be plain JSON. The `//` comments above are only for this README.
 
 How environment-variable references come out in each tool: Claude gets `${VAR}`,
 Codex gets `env_vars` / `env_http_headers` / `bearer_token_env_var`, and OpenCode
-gets `{env:VAR}`.
+gets `{env:VAR}`. [Cursor](https://docs.grok.com/build/agents-window/mcp) gets `${env:VAR}`.
+Antigravity local servers inherit the shell environment. Its global config uses
+`serverUrl` for HTTP. Sync skips Antigravity servers that need HTTP headers from
+environment variables. Use [plugin variables](https://antigravity.google/docs/build-plugins/)
+for these credentials.
 
 **Already-configured servers.** If a tool already has a server with the same
 name, `sync` reports a conflict. `sync --adopt` replaces that entry with the
 canonical one and manages it from then on. Uninstalling removes it entirely and
 doesn't restore the original. Codex's `config.toml` is backed up to
 `config.toml.agent-setup.bak` before each change, and the new file is checked
-with a TOML parser before it's written. OpenCode is only edited when
-`opencode.json` is plain JSON with no comments.
+with a TOML parser before it's written. OpenCode, Cursor and Antigravity need
+plain JSON with no comments.
 
 ## Adding a new agent tool
 

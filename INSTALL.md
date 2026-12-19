@@ -1,8 +1,8 @@
 # Installing and using agent-setup
 
-This repo installs one shared set of skills, subagents and MCP servers into
-every coding agent on your machine: Claude Code, Codex and OpenCode, plus
-agents that read `~/.agents/skills` (Cursor, Gemini CLI, Amp and others).
+This repo installs shared skills, subagents and MCP servers for Claude Code,
+Codex, OpenCode, Cursor Agent CLI and Google Antigravity.
+Other agents can read the skills in `~/.agents/skills`.
 Everything is installed **globally** for your user, so it works in every
 project. This repo is the source you edit.
 
@@ -12,7 +12,7 @@ project. This repo is the source you edit.
 |---|---|---|
 | Python 3.11+ | `python3 -V` | standard library only, no `pip install` |
 | git | `git --version` | |
-| At least one agent CLI | `claude --version`, `codex --version`, `opencode --version` | missing tools are fine; their files are written anyway and work once you install the tool |
+| Agent CLIs | `claude --version`, `codex --version`, `opencode --version`, `cursor-agent --version`, `agy --version` | Install the CLIs you use separately. Claude MCP setup needs the Claude CLI. |
 
 ## 2. Install
 
@@ -36,6 +36,28 @@ What `install.sh` does, in order:
 8. Runs `agent-setup doctor` to verify.
 
 If the preview shows **CONFLICT** lines, it stops without changing anything. See [Conflicts](#conflicts).
+
+### Add Cursor Agent and Antigravity to an existing setup
+
+Both tools are included in a normal sync. To update just these two, keep your
+saved choices and run the preview first.
+
+```sh
+./bin/agent-setup validate
+./bin/agent-setup sync --dry-run --targets cursor,antigravity
+```
+
+If the preview is clean, run `./bin/agent-setup sync --targets cursor,antigravity`.
+Restart both CLIs. Check the following items.
+
+- **Cursor Agent** loads the `agent-setup` plugin from `~/.cursor/plugins/local/`.
+  Local plugin imports must be allowed for subagents and rules.
+  Run `cursor-agent mcp list` to check server connections.
+- **Antigravity** uses `~/.gemini/config/`. Run `agy agents` and `agy mcp list`.
+  The list shows the saved configuration. Check live connections in `/mcp` inside `agy`.
+  Check skills in `/skills`.
+- Both tools read `~/.agents/skills/`. A selection change affects other tools that share this folder.
+  If a task needs access to the work directory, use the `--add-dir` command shown by sync.
 
 ## 3. Ticket trackers
 
@@ -65,9 +87,10 @@ agent-setup trackers --ask              # or: agent-setup trackers --set github,
 agent-setup sync                        # installs/removes the matching MCP servers
 ```
 
-**OAuth sign-in** (once per tool, opens a browser): Claude Code `/mcp`, Codex
-`codex mcp login <name>`, OpenCode `opencode mcp auth <name>`. The `<name>` is
-`atlassian`, `gitlab` or `linear`. `agent-setup doctor` lists which are still pending.
+**OAuth sign-in** opens a browser. Use `/mcp` in Claude Code or Antigravity.
+In the other tools, run `codex mcp login <name>`, `opencode mcp auth <name>`
+or `cursor-agent mcp login <name>`. Replace `<name>` with `atlassian`, `gitlab`
+or `linear`. Run `agent-setup doctor` for sign-in guidance.
 
 ## 3a. Choose what to install
 
@@ -110,9 +133,8 @@ The choice is stored on this machine only, under `selection` in `~/.config/agent
 
 ## 3b. Shared memory
 
-`sync` installs a `memory` MCP server (`mcp/servers/memory.py`) in all three agents,
-plus a short managed block of guidance in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`
-and `~/.config/opencode/AGENTS.md` (only the text between its markers is touched).
+`sync` installs the `memory` MCP server from `mcp/servers/memory.py` for all five tools.
+It also adds guidance to each tool's [instructions](README.md#where-things-go).
 Memories are Markdown files in `~/.local/share/agent-memory`
 (`$XDG_DATA_HOME/agent-memory`, or `$AGENT_MEMORY_DIR` if set): `global/` plus one
 `projects/<key>/` folder per git repo. The same path is used on macOS, Linux and
@@ -140,8 +162,8 @@ deletes it. Needs `python3` on the agents' PATH, and a re-sync if you move this 
 
 ## 3c. Dev servers
 
-`sync` also installs a `devservers` MCP server (`mcp/servers/devservers.py`) in all
-three agents, and a second managed block of guidance next to the memory one. It starts,
+`sync` installs the `devservers` MCP server from `mcp/servers/devservers.py` for all five tools.
+It adds guidance next to the memory instructions. The server starts,
 watches and stops dev servers per git worktree (see the README for the config format).
 State lives in `~/.local/state/devservers` (`$XDG_STATE_HOME/devservers`, or
 `$DEVSERVERS_DIR` if set); on WSL2 keep it in the Linux home, not under `/mnt/c`.
@@ -167,8 +189,8 @@ toolchain the project's commands use (node, bundle, uv, ...).
 
 ## 3d. Postgres (read-only)
 
-`sync` also installs a `postgres` MCP server (`mcp/servers/postgres.py`) in all three
-agents. It lets an agent look at a worktree's **development** database through the `psql`
+`sync` installs the `postgres` MCP server from `mcp/servers/postgres.py` for all five tools.
+It lets an agent look at a worktree's **development** database through the `psql`
 CLI (12 or newer; `agent-setup doctor` shows whether it is on PATH). It has no managed
 instruction block. A project that is not configured gets a `NOT CONFIGURED:` answer with
 these steps. Codex pre-approves `schema`, `query` and `explain`. Deselect it with
@@ -344,6 +366,24 @@ agent-setup, you'll see `CONFLICT` and that item is skipped. Fix it one of these
   It's replaced by the repo's version. Uninstalling later removes it completely.
 
 ## Troubleshooting
+
+### Antigravity shows a question mark for every MCP server
+
+Run `agy login --status` to identify the account and project. For Gemini Enterprise,
+run `agent-setup doctor` after opening `agy`. It checks the latest policy in the last
+1 MiB of `~/.gemini/antigravity-cli/cli.log` if the log changed in the past day.
+It never prints the log or account details. A missing policy record leaves access unverified.
+
+Google [disables MCP by default in Gemini Enterprise](https://docs.cloud.google.com/gemini/enterprise/docs/ai-developer-tools-settings).
+Ask a Gemini Enterprise admin to check **Settings → AI developer tools → Security → MCP servers**
+for the project. If the team restricts servers, the admin can review the local commands
+and remote URLs in `~/.gemini/config/mcp_config.json` against the allowed server list.
+
+After the change, restart `agy` and open `/mcp`. Check a local server such as `memory` first.
+It needs no sign-in. For a server marked **Auth Needed**, press Enter and choose
+[Authenticate](https://antigravity.google/docs/mcp/).
+
+### Other issues
 
 | Symptom | Fix |
 |---|---|

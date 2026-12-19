@@ -2,7 +2,8 @@
 name: agent-setup
 description: >
   Manage the user's shared skills, subagents and MCP servers that are installed into
-  every coding agent (Claude Code, Codex, OpenCode, and agents that read ~/.agents/skills).
+  Claude Code, Codex, OpenCode, Cursor Agent CLI and Google Antigravity. Other agents
+  can read the shared skills in ~/.agents/skills.
   Use when the user asks to install, add, create, update, remove or list a skill,
   subagent or MCP server "for all my agents" / "globally" / "in agent-setup", asks to
   sync or check their agent setup, or asks why a shared skill or subagent isn't showing up.
@@ -12,8 +13,9 @@ description: >
 
 The user keeps one source repo for the skills, subagents and MCP servers that all
 of their coding agents share. A `sync` command installs everything into each
-tool's global config. **Never hand-edit the installed copies** (in `~/.claude`,
-`~/.codex`, `~/.config/opencode` or `~/.agents`). Change the source repo, then sync.
+tool's global config. **Never hand-edit the installed copies** in `~/.claude`,
+`~/.codex`, `~/.config/opencode`, `~/.agents`, `~/.cursor` or `~/.gemini/config`.
+Change the source repo, then sync.
 
 ## Find the repo
 
@@ -44,6 +46,7 @@ the file formats.
 | Start installing one item | `agent-setup select --add <name>`, then sync |
 | Sync without questions | `agent-setup sync --yes`. It skips new items and prints the `select --add` command. Tell the user about them |
 | Check the setup | `agent-setup doctor` |
+| Sync Cursor Agent and Antigravity only | `agent-setup sync --targets cursor,antigravity`. Use the same targets in the preview. |
 | See what's installed | `agent-setup status` |
 
 Always run these in order: `agent-setup validate`, then `agent-setup sync
@@ -55,8 +58,8 @@ looks right.
 - **Conflicts**: if the dry run shows `CONFLICT`, something with that name
   already exists and isn't managed by agent-setup. Stop and ask the user. Only
   use `sync --adopt` (MCP servers only) when they say to take it over.
-- **Sign-ins**: OAuth logins (`/mcp` in Claude Code, `codex mcp login <name>`,
-  `opencode mcp auth <name>`) open a browser. Tell the user to run them; don't try yourself.
+- **Sign-ins** open a browser. Ask the user to run `/mcp` in Claude Code or Antigravity,
+  `codex mcp login <name>`, `opencode mcp auth <name>` or `cursor-agent mcp login <name>`.
 - **Secrets** never go in the repo. Reference environment variables (`env_from`,
   `bearer_token_env`, `headers_from_env`).
 - **Commits**: never commit, amend or push for the user (they sign their own commits); leave changes uncommitted unless they ask for that commit in this session.

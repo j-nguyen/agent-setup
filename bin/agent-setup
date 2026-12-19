@@ -402,15 +402,18 @@ def user_config_file() -> Path:
 
 def load_user_config() -> dict:
     try:
-        return json.loads(user_config_file().read_text())
+        cfg = json.loads(user_config_file().read_text())
     except (FileNotFoundError, json.JSONDecodeError):
-        return {}
+        cfg = {}
+    if isinstance(cfg, dict):
+        migrate_skill_links(cfg)
+    return cfg
 
 
 def save_user_config(cfg: dict) -> None:
     p = user_config_file()
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(cfg, indent=2) + "\n")
+    p.write_text(json.dumps({k: v for k, v in cfg.items() if k != PENDING_MIGRATION}, indent=2) + "\n")
 
 
 def load_trackers() -> dict:
@@ -602,6 +605,58 @@ SKILL_RENAMES: dict[str, list[str]] = {
     "debug-ticket": ["eng-discover"],
     "plan-architecture": ["eng-plan", "eng-check-plan", "eng-verify"],
 }
+
+
+# Skill-to-skill links that requires.json used to hold. A saved selection made before they were
+# removed keeps what those links installed, once (see migrate_skill_links).
+FORMER_SKILL_LINKS: dict[str, list[str]] = {
+    "eng-explain": ["eng-discover"],
+    "eng-implement": ["eng-check-plan"],
+    "eng-plan": ["eng-discover", "eng-check-plan"],
+    "eng-verify": ["eng-implement"],
+}
+SELECTION_VERSION = 1
+# In-memory only: set on cfg by the migration (the list of kept skills) until a command that
+# writes the config persists it. save_user_config never writes it.
+PENDING_MIGRATION = "_pending_migration"
+
+
+def migrate_skill_links(cfg: dict) -> None:
+    """One time: keep the skills that removed skill links used to install for a saved selection.
+
+    Runs when the config has no `selection_version`. It changes `cfg` in memory only, so every
+    command sees the migrated choice, and records the kept skills under PENDING_MIGRATION.
+    Commands that write the config call persist_migration.
+    """
+    if cfg.get("selection_version", 0) >= SELECTION_VERSION:
+        return
+    cfg["selection_version"] = SELECTION_VERSION
+    sel = saved_selection(cfg)
+    skills = sel.get("skills") if sel else None
+    if not isinstance(skills, dict):
+        return
+    kept: list[str] = []
+    queue = [n for n, v in skills.items() if v is True]
+    while queue:
+        for dep in FORMER_SKILL_LINKS.get(queue.pop(0), []):
+            if skills.get(dep) is not True:
+                skills[dep] = True
+                kept.append(dep)
+                queue.append(dep)
+    cfg[PENDING_MIGRATION] = kept
+
+
+def persist_migration(cfg: dict, dry_run: bool = False) -> None:
+    """Report a pending migration once. Write the config unless this is a dry run."""
+    kept = cfg.pop(PENDING_MIGRATION, None)
+    if kept is None:
+        return
+    if kept:
+        print(f"{'Would keep' if dry_run else 'Kept'} {', '.join(kept)} in your saved choice: other "
+              "skills used to install them automatically. Remove them with "
+              "`agent-setup select --remove <name>`.")
+    if not dry_run:
+        save_user_config(cfg)
 
 
 def saved_selection(cfg: dict) -> dict | None:
@@ -857,6 +912,7 @@ def cmd_select(args) -> int:
         print("Change with `agent-setup select --ask`, `--only LIST`, `--skip LIST`, `--add LIST`, "
               "`--remove LIST` or `--all`.")
         return 0
+    persist_migration(cfg)
     cfg["selection"] = maps
     save_user_config(cfg)
     picked = {k: sum(v.values()) for k, v in maps.items()}
@@ -1411,6 +1467,7 @@ def cmd_sync(args) -> int:
         for name in INSTR_NAMES:
             _block_span(read_text_exact(path), path, name)
     cfg = load_user_config()
+    persist_migration(cfg, args.dry_run)
     cfg = resolve_new_items(cfg, new_items(cfg, cat), cat, args.dry_run, args.yes)
     skills, agents, servers, eff, notes = apply_selection(skills, agents, servers, cfg, requires)
     servers, gated = gate_unconfigured(servers, cfg)
@@ -1797,9 +1854,60 @@ def validate_stage_writes(skills: list[tuple[str, Path]]) -> None:
                                  "when nobody can approve it; use a plain command")
 
 
+# Reference files that each listed skill carries its own copy of. The first skill holds the source.
+COPIED_REFERENCES = {"trackers.md": ["eng-discover", "eng-explain", "eng-plan", "eng-verify"]}
+ORCHESTRATOR_WORDS = ("herdr", "orca")
+CROSS_SKILL_PATH_RE = re.compile(r"\.\./([a-z0-9-]+|<skill>)/")
+
+
+def validate_skill_copies(skills: list[tuple[str, Path]], requires: dict | None = None,
+                          roots: list[Path] | None = None, copies: dict | None = None) -> None:
+    """Keep each skill self-contained: identical copies, no paths into other skills, no skill links
+    in requires.json, no orchestrator names."""
+    copies = COPIED_REFERENCES if copies is None else copies
+    requires = load_requires() if requires is None else requires
+    roots = [SKILLS_SRC, AGENTS_SRC, REPO / "shared"] if roots is None else roots
+    dirs = dict(skills)
+    for fname, names in copies.items():
+        source = dirs[names[0]] / "references" / fname
+        for name in names[1:]:
+            copy = dirs[name] / "references" / fname
+            if not copy.is_file() or copy.read_bytes() != source.read_bytes():
+                raise ValueError(f"{copy}: must be an identical copy of {source}; "
+                                 f"edit the source, then copy it over this file")
+    for name, d in skills:
+        for ref in [d / "SKILL.md", *sorted((d / "references").glob("*.md"))]:
+            for n, line in enumerate(ref.read_text(encoding="utf-8").splitlines(), 1):
+                for m in CROSS_SKILL_PATH_RE.finditer(line):
+                    if m.group(1) == "<skill>" or m.group(1) in dirs:
+                        raise ValueError(f"{ref}:{n}: path into another skill ({m.group(0)}); a skill must "
+                                         "not read another skill's files. Copy the file into this skill's "
+                                         "references/ and add it to COPIED_REFERENCES in bin/agent-setup")
+    for key, values in requires.items():
+        for v in values if isinstance(values, list) else []:
+            if str(v).startswith("skills/"):
+                raise ValueError(f"requires.json: {key!r} requires {v!r}; skills must not require other "
+                                 "skills. Remove it and have the skill say how to add the missing one")
+    word_re = re.compile(r"\b(" + "|".join(ORCHESTRATOR_WORDS) + r")\b", re.IGNORECASE)
+    for root in roots:
+        for f in sorted(root.rglob("*")):
+            if not f.is_file():
+                continue
+            try:
+                lines = f.read_text(encoding="utf-8").splitlines()
+            except UnicodeDecodeError:
+                continue
+            for n, line in enumerate(lines, 1):
+                m = word_re.search(line)
+                if m:
+                    raise ValueError(f"{f}:{n}: mentions {m.group(1)!r}; skills, subagents and shared "
+                                     "files must not carry orchestrator instructions. Remove it")
+
+
 def cmd_validate(_args) -> int:
     skills, agents, servers = load_skills(), load_agents(), load_mcp()
     validate_stage_writes(skills)
+    validate_skill_copies(skills)
     validate_requires(load_requires(), catalog(skills, agents, servers))
     # Also check every optional tracker server, chosen or not, with its default settings.
     for tid, t in load_trackers().items():

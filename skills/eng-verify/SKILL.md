@@ -69,7 +69,7 @@ Return the report in the format from your instructions.
 
 2. **Bug**: `debugger`, with this brief. The discovery file's `## Ticket text` is the
    ticket. If there is no such section, fetch the ticket (the matching section of
-   `../eng-discover/references/trackers.md` only) and paste its description, acceptance
+   `references/trackers.md` only) and paste its description, acceptance
    criteria and requirement-changing comments under `Ticket text:` instead:
 
 ```
@@ -193,8 +193,8 @@ eng-review skips its spec pass only when `HEAD` equals its HEAD and the tree is 
 
 Don't change code or the plan yet. Offer: apply the report's "Suggested plan updates"
 (including Deviation log entries); fix the code for the "Fix code" deviations and the
-review's "Worth fixing" findings (as eng-implement's fix round: a new implementer,
-never the finished one); run eng-review only if the review didn't run here; or,
+review's "Worth fixing" findings (with eng-implement installed, as its fix round: a new
+implementer, never the finished one); run eng-review only if the review didn't run here; or,
 when the verdict is Conforms and the review has no blocking findings, eng-pr-handoff. If
 the change has UI files, offer eng-review's UI guideline skills. For a UI change, also offer a
 walkthrough recording with record-feature, if it is installed.

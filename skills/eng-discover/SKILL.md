@@ -173,5 +173,5 @@ writes the file in one call, as it shows). Don't read the file back or rewrite i
   explicit yes (needs write access: `gh issue comment`, the Jira or GitLab API, or
   Linear's write-enabled MCP). Offer to delete the scratch dir. If the report has a
   "Test commands" section, offer once to save it as a `## Tests` section in
-  `.agents/rules.local.md`, as eng-implement does (personal, in `.git/info/exclude`,
+  `.agents/rules.local.md` (personal, in `.git/info/exclude`,
   in the main checkout when in a worktree).

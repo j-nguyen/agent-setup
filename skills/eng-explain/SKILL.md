@@ -35,7 +35,7 @@ python3 -c "import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-f
 - **Pasted text**: use it as-is.
 - **A ticket file** from eng-ticket (`<work dir>/<key>-ticket.md`): read it and use it as the ticket.
 - **An ID or URL**: work out the tracker, then follow the matching section of
-  `../eng-discover/references/trackers.md` (read only that section). If your tools
+  `references/trackers.md` (read only that section). If your tools
   already include that tracker's MCP tools, skip the file's "see what's connected" check.
   A bare `KEY-123` is Linear or Jira, whichever is connected. If both or neither, ask.
 - **No ticket**: if the user only describes a request, explain that text and say there is

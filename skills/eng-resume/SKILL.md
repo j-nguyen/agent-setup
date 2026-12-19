@@ -145,7 +145,7 @@ Or: <one alternative, only if there is one>
     - (d) A non-Conforms verdict with no deviation lines (unplanned changes such as scope creep, which the verify file doesn't list): eng-verify (a re-run, to name the unplanned changes). When that report lists them, ask the user whether to keep or revert each. Keep: eng-resume appends one Deviation log entry per change (see "Record a kept deviation"). Revert: eng-implement's fix round. If the plan file is already newer than the verify file (changes were kept since it), recommend that one eng-verify re-run instead of asking again; if that re-run is still non-Conforms with no deviation lines, stop as (e) does.
     - (e) Otherwise (every deviation line is already in the Deviation log): when the plan file is newer than the verify file (entries were logged since that verify), eng-verify, which counts logged deviations as accepted. If not, stop: show the lines the verifier still reports, say it still flags them although they are logged (for example a failing *Done when*), and recommend nothing to run.
 12. Review is missing (`**Review:** not run` in the verify file and no review file) or stale (its `**HEAD:**` is not HEAD): eng-review. A dirty tree is not a reason here; rule 8 handles it.
-13. `-handoff.md` exists and is newer than the verify file: the drafts are ready. Offer to show them and the cleanup; on a yes, follow eng-pr-handoff to show the drafts and offer its cleanup.
+13. `-handoff.md` exists and is newer than the verify file: the drafts are ready. Offer to show them and the cleanup; on a yes, offer eng-pr-handoff to show the drafts and its cleanup.
 14. Fresh verify Conforms with `**Not yet:** none`, and a fresh review that doesn't say `Changes requested`: eng-pr-handoff. Optional findings (`Approve with suggestions`) don't block it; offer the fix round as the `Or:` alternative. When the verify file's Checks line counts failed checks, say so in the recommendation. They don't change the next action unless the verifier made them deviations (a failing *Done when* is a Major deviation and goes through rule 11). Nothing marks a failure as pre-existing.
 
 Give at most one alternative. When rule 7, rule 9 or rule 11(a) fired, the alternative is
@@ -176,6 +176,6 @@ is below the hash cut, so the plan check stays valid. If the plan has no `## Dev
 section, say so and stop; don't create one. Then recommend eng-verify, which counts logged
 deviations as accepted.
 
-On a yes to a skill, follow that skill's `SKILL.md` in the same turn: `../<skill>/SKILL.md` if it is
-installed. Run one skill per yes, never a chain. If the skill isn't installed, say so and give
-`agent-setup select --add <name>`.
+On a yes to a skill, start that skill in the same turn through the agent's normal skill
+loading. Never read its files yourself. Run one skill per yes, never a chain. If the skill isn't
+installed, say so and give `agent-setup select --add <name>`, then `agent-setup sync`.

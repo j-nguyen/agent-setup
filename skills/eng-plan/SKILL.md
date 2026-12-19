@@ -4,7 +4,7 @@ description: >
   Plan a change before building it: "plan this feature", "how should we build X?",
   "design / architect X" (system design; UI mockups are ui-mockup), "write a design doc / tech spec / RFC", "update the plan",
   "plan out PROJ-123". Fetches the ticket, delegates to the `architect` subagent, which
-  writes decisions, steps, risks and a conformance checklist, then checks the accepted plan with eng-check-plan.
+  writes decisions, steps, risks and a conformance checklist, then offers eng-check-plan once the plan is accepted.
   Use even for small changes.
 ---
 
@@ -58,7 +58,7 @@ that section), offer eng-discover first. If the work changes a feature that
 already runs in production, say that eng-discover can also check its production usage and
 errors first. Or fetch it
 yourself: work out the tracker from the ID or URL, then follow the matching section of
-`../eng-discover/references/trackers.md` (read only that section). Collect the title,
+`references/trackers.md` (read only that section). Collect the title,
 description, **every comment**, acceptance criteria, labels, linked tickets, PRs and
 attachment titles. If fetching fails, ask for the text.
 
@@ -155,12 +155,12 @@ introduction or recap. Say what each id (D2, Q1) means in a few words.
 - **Only an explicit approval accepts the plan** ("accept", "approve", "looks good, build
   it", "implement it"). Feedback or a question is a revision. On approval set
   `**Status:** Accepted`. Only you set the status, never the architect.
-- **Then check it in the same turn.** Right after you set Accepted, follow the
-  eng-check-plan skill (`../eng-check-plan/SKILL.md`) for this plan (it critiques the plan on a strong model and records
-  the pass eng-implement requires): tell the user in one line and start `plan-critic`
-  with the plan path you already have; don't gather again. Skip this only if the user
-  said not to check it ("skip the check", "don't critique it"), and then offer it
-  instead. Don't critique drafts, only the accepted plan. Don't implement inline here.
+- **Then offer the check in the same turn.** Right after you set Accepted, tell the user
+  in one line that eng-implement needs a checked plan, and offer eng-check-plan (it
+  critiques the plan on a strong model and records the pass eng-implement requires). If
+  eng-check-plan isn't installed, say so and give `agent-setup select --add eng-check-plan`,
+  then `agent-setup sync`. Don't read or follow its files yourself, and don't critique
+  drafts. Don't implement inline here.
 
 ## Delegate
 

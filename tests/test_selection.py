@@ -71,7 +71,7 @@ class CoreTests(SelectionCase):
 
     def test_requires_file_lists_the_skill_links(self):
         requires = self.m.load_requires()
-        self.assertEqual(len(requires), 8)
+        self.assertEqual(len(requires), 7)
         self.assertEqual(requires["skills/eng-review"], ["agents/code-reviewer", "agents/finding-verifier"])
         self.m.validate_requires(requires, self.load()[3])
 
@@ -330,6 +330,67 @@ class SelectCommandTests(SelectionCase):
         maps = self.maps()
         self.assertFalse(maps["skills"]["record-feature"])
         self.assertTrue(maps["skills"]["eng-review"])
+
+    def write_legacy_only(self, *names):
+        """A saved choice from before the skill links were removed: no selection_version."""
+        cat = self.m.catalog(self.m.load_skills(), self.m.load_agents(), self.m.load_mcp())
+        maps = self.m.selection_maps(cat, {f"skills/{n}" for n in names})
+        self.config_file().parent.mkdir(parents=True, exist_ok=True)
+        self.config_file().write_text(json.dumps({"selection": maps}))
+
+    def test_legacy_selection_keeps_former_skill_links_once(self):
+        self.write_legacy_only("eng-plan", "eng-implement")
+        r = self.ok("sync", *TARGETS)
+        self.assertIn("Kept eng-check-plan, eng-discover", r.stdout)
+        self.assertEqual(self.installed_skills(),
+                         ["eng-check-plan", "eng-discover", "eng-implement", "eng-plan"])
+        self.assertTrue({"architect", "implementer", "plan-critic", "debugger", "feasibility-scout"}
+                        <= set(self.installed_agents()))
+        self.assertEqual(self.config()["selection_version"], 1)
+        # Runs once: a later explicit removal sticks and prints nothing more.
+        r = self.ok("select", "--remove", "eng-check-plan")
+        self.assertNotIn("Kept", r.stdout)
+        self.ok("sync", *TARGETS)
+        self.assertNotIn("eng-check-plan", self.installed_skills())
+        self.assertIn("eng-discover", self.installed_skills())
+
+    def test_read_only_commands_do_not_write_the_config(self):
+        self.write_legacy_only("eng-plan", "eng-implement")
+        before = self.config_file().read_text()
+        r = self.ok("sync", "--dry-run", *TARGETS)
+        self.assertIn("Would keep eng-check-plan, eng-discover", r.stdout)
+        self.assertNotIn("Kept", r.stdout)
+        self.assertIn("eng-check-plan", r.stdout)
+        for cmd in (("select",), ("status",), ("validate",)):
+            self.run_cli(*cmd)
+        self.assertEqual(self.config_file().read_text(), before)
+
+    def test_real_sync_and_select_persist_the_stamp(self):
+        self.write_legacy_only("eng-plan", "eng-implement")
+        self.ok("sync", *TARGETS)
+        cfg = self.config()
+        self.assertEqual(cfg["selection_version"], 1)
+        self.assertTrue(cfg["selection"]["skills"]["eng-check-plan"])
+        self.assertNotIn("_pending_migration", cfg)
+        self.write_legacy_only("eng-plan")
+        r = self.ok("select", "--remove", "eng-discover")
+        self.assertIn("Kept eng-discover, eng-check-plan", r.stdout)
+        cfg = self.config()
+        self.assertEqual(cfg["selection_version"], 1)
+        self.assertFalse(cfg["selection"]["skills"]["eng-discover"])
+        self.assertNotIn("_pending_migration", cfg)
+
+    def test_legacy_selection_follows_former_links_transitively(self):
+        self.write_legacy_only("eng-verify")
+        self.ok("sync", *TARGETS)
+        self.assertEqual(self.installed_skills(), ["eng-check-plan", "eng-implement", "eng-verify"])
+
+    def test_no_saved_selection_is_left_alone_by_the_migration(self):
+        self.ok("sync", *TARGETS)
+        self.assertFalse(self.config_file().exists() and "selection" in self.config())
+        self.ok("select", "--only", "eng-plan")
+        self.ok("sync", *TARGETS)
+        self.assertEqual(self.installed_skills(), ["eng-plan"])
 
     def test_bad_names_and_exclusive_flags_fail(self):
         r = self.run_cli("select", "--only", "nope")

@@ -25,7 +25,7 @@ You verify one change in the BorderPass monorepo. You run checks and report. You
 - Use the file list in the prompt when there is one. Those are the files of this task; do not widen the scope to other changes in the checkout.
 - Without a list, use `git status --porcelain` plus `git diff --name-only $(git merge-base origin/master HEAD)`.
 - Drop deleted files from the lint and format lists, but keep them for the compat and test mapping.
-- Note the checkout path. If it is under `~/.herdr/worktrees/`, see "Worktrees" below.
+- Note whether this is a linked worktree (`git rev-parse --git-dir` differs from `--git-common-dir`). If so, see "Worktrees" below.
 
 ## 2. Pick the checks
 
@@ -87,10 +87,10 @@ The local `test_db` on port 5433 is shared by every checkout, so integration fai
 
 ### Worktrees
 
-Under `~/.herdr/worktrees/`, oxlint and oxfmt find no files when you pass file paths, but they work when you pass directories. So in a herdr worktree:
+In some linked worktrees, oxlint and oxfmt find no files when you pass file paths, but they work when you pass directories. So in a linked worktree, lint the files first; if that run does not end with an "N problems" line:
 
 - Lint the parent directories of the changed files instead of the files: `node_modules/.bin/oxlint --config .oxlintrc.json --format unix <dir> <dir> > "$TMPDIR/verify-lint.log" 2>&1`, with each directory once (for example `server/services/` and `web/components/Foo/`). Then keep only the lines that start with a changed file's path (`grep -E '^(<file>|<file>):' "$TMPDIR/verify-lint.log"`). Ignore the diagnostics in other files and the total count: they are not from this change.
-- The run is real only when the log ends with an "N problems" line. If it does not, report lint as "not run: oxlint found no files in the herdr worktree".
+- The run is real only when the log ends with an "N problems" line. If it does not, report lint as "not run: oxlint found no files in the worktree".
 - `yarn format:check` works in worktrees: it is a directory run.
 - Never copy files into the main checkout to lint them.
 

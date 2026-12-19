@@ -67,6 +67,9 @@ To remove everything: `./bin/agent-setup uninstall`, and only if the user asks.
 - When a skill starts a subagent, add that link to `requires.json` (for example
   `"skills/eng-review": ["agents/code-reviewer"]`). `validate` checks that the names exist.
   It cannot check that no link is missing.
+- Skills never read another skill's files, and `requires.json` has no skill-to-skill links. If two skills
+  need the same reference file, copy it into each skill's `references/` and add it to `COPIED_REFERENCES`
+  in `bin/agent-setup`; `validate` keeps the copies identical.
 - The `eng-*` skills are the stages of one flow (ticket, explain, discover, plan, check-plan, implement, verify,
   review, pr-handoff). Coordinators write the stage files (`<key>-discovery.md`, `<key>-verify.md`,
   `<key>-review.md`, `<key>-design.md`, `<key>-explain.html`, `<key>-ticket.md`) to the work dir outside the repo

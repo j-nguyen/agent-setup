@@ -53,7 +53,7 @@ In one parallel batch, read only this key's files that exist. Say which are miss
 | File | Fields to read |
 |---|---|
 | plan (`<work dir>/<plan>.md` or `docs/plans/<plan>.md`) | `**Status:**`, `**Checked:**`, the Implementation steps (number, title, named files, *Done when*), the Conformance checklist (each item's id and its `(…, step n)` tag), Open questions, the Deviation log |
-| `<work dir>/<key>-discovery.md` | the kind and the `**Verdict:**` lines only |
+| `<work dir>/<key>-spec.md` | the `**Status:**`, `**Kind:**` and `**Verdict:**` lines and the Open questions only |
 | `<work dir>/<key>-verify.md` | all lines (it is a short index), including the `**Checklist:**` counts line (Missing count), the `**Checks:**` line (failed checks) and the `**Review:**` line |
 | `<work dir>/<key>-review.md` | all lines (it is a short index), including the `**Verdict:**` line (`Changes requested`, `Approve with suggestions`, ...) |
 | `<work dir>/<key>-handoff.md` | only whether it exists |
@@ -111,7 +111,7 @@ Never call a step Done without a fresh verify. A step that names files you can't
 - A verify verdict that is not Conforms but has no deviation lines: "unplanned changes (see
   eng-verify's report)".
 - Open questions left in the plan.
-- A discovery verdict that blocks work (Not reproduced, Not a bug, Already fixed).
+- A spec verdict that blocks work (Not reproduced, Not a bug, Already fixed).
 
 ## 4. Report and recommend
 
@@ -129,8 +129,8 @@ Or: <one alternative, only if there is one>
 
 **Pick the Next action** with the first rule that matches:
 1. The key is unclear, or several plans match: ask which.
-2. Discovery says Not reproduced, Not a bug or Already fixed: stop or close the ticket; confirm with the user.
-3. No plan: eng-plan (eng-discover first if there is no discovery file and the ticket is a bug).
+2. The spec says Not reproduced, Not a bug or Already fixed: stop or close the ticket; confirm with the user.
+3. No plan: eng-spec if there is no spec file, or it is still Draft or has open questions (settle and accept it); else eng-plan.
 4. Plan is Draft, or has open questions: settle them and accept the plan with eng-plan.
 5. Plan is Accepted but the check is missing or stale: eng-check-plan.
 6. No diff against the base and a clean tree: eng-implement, all steps.

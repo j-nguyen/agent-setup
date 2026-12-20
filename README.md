@@ -42,11 +42,11 @@ Python standard library.
 
 ## What's included
 
-The `eng-*` skills follow one flow: **Ticket (optional) → Explain (optional) → Discover → Plan → Check plan → Implement →
+The `eng-*` skills follow one flow: **Ticket (optional) → Explain (optional) → Spec → Plan → Check plan → Implement →
 Verify → Review → Handoff**. Each stage can be used alone and reads only the stage
 files that exist. `eng-resume` can be run at any point to pick up a ticket. Working files go in one folder per repo on your machine,
 `$AGENT_PLANS_DIR/<repo>/` (default `~/.local/state/agent-plans/<repo>/`), never in the
-repo: ticket drafts, ticket explainers, discovery, verify, review and design notes, ticket plans, UI mockups, the debugger's
+repo: ticket drafts, ticket explainers, spec, verify, review and design notes, ticket plans, UI mockups, the debugger's
 scratch (`debug/<key>/`) and recordings (`recordings/`). `<repo>` is the main checkout's
 folder name, so every worktree of a repo shares it. Nothing there goes to git, so there is
 nothing to ignore; eng-pr-handoff offers to delete a ticket's files when it's done, and
@@ -57,29 +57,34 @@ deleting the whole folder is always safe.
   marketing, stakeholders), with "Done when" outcomes. Below it is a technical specification
   and follow-up questions. It saves `<work dir>/<key>-ticket.md`, checks the tracker for
   duplicates, and creates the ticket in Linear, GitHub, Jira or GitLab only after an
-  explicit yes. eng-explain and eng-discover can read the local file. No subagent.
-- **`eng-explain` skill**: when a ticket is unclear, run it before eng-discover. It
-  fetches the ticket the way `eng-discover` does and reads just enough code to describe how
+  explicit yes. eng-explain and eng-spec can read the local file. No subagent.
+- **`eng-explain` skill**: when a ticket is unclear, run it before eng-spec. It
+  fetches the ticket the way `eng-spec` does and reads just enough code to describe how
   things work today. Then it writes one plain HTML file (`<work dir>/<key>-explain.html`).
   The top says what the ticket asks for and what it's for. Then a simple diagram: one row of
   4-6 steps, with new and changed steps highlighted. Below come the acceptance criteria, a rough
   mock-up for a UI ticket, open questions and the ticket details. No subagent, and no code changes.
-- **`eng-discover` skill + `debugger` and `feasibility-scout` subagents**: give it a
-  ticket: a Linear, GitHub, Jira or GitLab ID/URL, or paste the text. The skill fetches
-  the ticket and its comments (MCP server, CLI or API, whichever is available) and
-  classifies it. For a bug it first inventories the runtime evidence sources this
-  session can reach (error trackers, logs, traces, by tool type, not a fixed provider
-  list; it prints env var names only), then the `debugger` (Sonnet in Claude Code) reproduces the bug locally
-  and returns a verdict (Reproduced / Not reproduced / Already fixed / Not a bug /
-  Blocked) with commands, output, root cause and a suggested fix. For a feature or
-  chore the read-only `feasibility-scout` (Sonnet) returns a verdict, size, where the
-  change lands, reuse, unknowns and risks. Either way it writes a discovery file. The
-  debugger only *adds* files (a repro test in the repo, scratch in the work folder) and has a verify-fix mode.
+- **`eng-spec` skill + `log-investigator`, `debugger` and `feasibility-scout` subagents**:
+  use it first for any piece of work, before planning. It works from a ticket in any
+  tracker (Linear, GitHub, Jira or GitLab ID/URL, including an epic with sub-issues), an
+  `eng-ticket` file, a markdown doc or pasted text, so no tracker is needed. It classifies
+  the work. For a bug or investigation, `log-investigator` triages production evidence
+  (error trackers, logs, traces, by tool type; env var names only), then the `debugger`
+  (Sonnet in Claude Code) reproduces it with a real test and returns a verdict (Reproduced /
+  Not reproduced / Already fixed / Not a bug / Blocked) with commands, output and root cause.
+  For a feature or chore the read-only `feasibility-scout` (Sonnet) returns a verdict, size,
+  where each issue lands and a setup check (accounts, keys, env vars, infra, migrations,
+  services, decisions; each marked exists, missing or unknown). It writes
+  `<work dir>/<key>-spec.md`: requirements with their source, out of scope, findings,
+  issues, setup checklist and open questions. Once you accept it the spec is frozen, and
+  `eng-plan` and `eng-check-plan` keep the plan inside it. The debugger only *adds* files
+  (a repro test in the repo, scratch in the work folder); its verify-fix mode runs from
+  `eng-verify`.
 - **`eng-plan` skill + `architect` subagent**: plan before you build. The `architect`
-  investigates the codebase (and the discovery file), weighs 2–3 options and writes a
+  investigates the codebase (and the spec file), weighs 2–3 options and writes a
   plan (decisions, design, implementation steps, test plan, risks, open questions and a
   conformance checklist) to `docs/plans/<slug>.md`, or to the ticket plans directory
-  for a ticket plan. It fetches the ticket the way `eng-discover` does.
+  for a ticket plan. It fetches the ticket the way `eng-spec` does.
 - **`eng-check-plan` skill + `plan-critic` subagent**: critiques a plan on Opus before
   anyone builds it: the solidity checks, every claim verified against the code,
   requirements traced to steps, a simpler alternative, risks. Objections are Blocking or
@@ -268,7 +273,7 @@ deleting the whole folder is always safe.
 - `.agents/rules.local.md`: your personal rules, not committed (list it in
   `.git/info/exclude`). Read after `rules.md`, and found from any worktree.
   A `## Tests` section in any of these files tells agents how to run one test
-  file, so they don't run the full suite. The eng-implement and eng-discover
+  file, so they don't run the full suite. The eng-implement and eng-spec
   skills offer to write that section for you.
 
 Nested folders work too (`packages/api/.agents/review.md`); the deepest file

@@ -46,7 +46,7 @@ Linear isn't connected here, so I pasted the ticket below.
 
 {ticket}"""
 
-DEBUG_PROMPT_EXPLICIT = "Use the eng-discover skill.\n\n" + DEBUG_PROMPT
+DEBUG_PROMPT_EXPLICIT = "Use the eng-spec skill.\n\n" + DEBUG_PROMPT
 
 FEASIBILITY_PROMPT = """Can we build this ticket in this repo? Is it feasible, and where would it go? \
 Nobody is around to answer questions, so make reasonable assumptions and note them. \
@@ -54,7 +54,7 @@ The tracker isn't connected here, so I pasted the ticket below.
 
 {ticket}"""
 
-FEASIBILITY_PROMPT_EXPLICIT = "Use the eng-discover skill.\n\n" + FEASIBILITY_PROMPT
+FEASIBILITY_PROMPT_EXPLICIT = "Use the eng-spec skill.\n\n" + FEASIBILITY_PROMPT
 
 CRITIQUE_PROMPT = """Is the plan in `{plan}` solid enough to implement? Check it before anyone builds it. \
 Nobody is around to answer questions, so don't ask me anything."""
@@ -96,7 +96,7 @@ CONFORMANCE_STAMP = "Reviewed against the plan by the plan-reviewer subagent."
 PLAN_STAMP = "Planned by the architect subagent."
 SCOUT_STAMP = "Scouted by the feasibility-scout subagent."
 CRITIC_STAMP = "Checked by the plan-critic subagent."
-SKILL_FOR = {"review": "eng-review", "debug": "eng-discover", "feasibility": "eng-discover",
+SKILL_FOR = {"review": "eng-review", "debug": "eng-spec", "feasibility": "eng-spec",
              "critique": "eng-check-plan", "conformance": "eng-verify", "plan": "eng-plan"}
 ARCH_DELEGATION_RE = re.compile(
     r'\\*"(?:subagent_type|agent_type|agent|role|subagent)\\*"\s*:\s*\\*"architect\\*"')

@@ -3,10 +3,10 @@ name: eng-verify
 description: >
   Check what was built against the plan: "does this match the plan?", "did we build what
   we planned?", "verify the build", "are steps 1-3 done?", "check for drift", "does the
-  build match the plan for PROJ-123?", "is it ready to merge?" after a planned build. Runs the
-  Done-when checks, tests, conformance review, the code review and the bug verify-fix together,
-  and writes a verify file. A bug fix with no plan goes
-  to eng-discover.
+  build match the plan for PROJ-123?", "is it ready to merge?" after a planned build, "is ENG-9
+  fixed?", "does the fix work?". Runs the Done-when checks, tests, conformance review, the code
+  review and the bug verify-fix together, and writes a verify file. A bug fix with no plan gets
+  the verify-fix alone. For a review of changes with no plan, use eng-review.
 ---
 
 # Verify a build
@@ -35,15 +35,16 @@ work dir with this repo's ticket plans and stage files (outside the repo); then
 database access. Fill the work dir's absolute path in literally wherever it appears below.
 
 - **Plan**: the one the user named; else one in the `ls` or work-dir output matching the ticket ID,
-  branch or PR. If several match, ask. If none: for a bug fix, use eng-discover's verify-fix mode
-  instead (it needs no plan) and stop here; otherwise say so and offer eng-plan or eng-review.
+  branch or PR. If several match, ask. If none: for a bug fix, start only step 2's `debugger`
+  (it needs no plan), relay its verdict, and write the verify file with `**Plan:** none`
+  and no checklist lines; otherwise say so and offer eng-plan or eng-review.
 - **Target**: what the user gave; else a PR; else uncommitted changes; else the current
   branch against `base` from `mergebase`. If nothing differs, say so and stop.
 - **Scope**: if only some steps are done ("steps 1-3"), pass that so later items count as
   `Not yet`. Otherwise all steps.
 - **Key**: the lowercase ticket ID, else a kebab-case slug of the ticket title (eng-plan
-  reuses it as the plan slug). Look for `<work dir>/<key>-discovery.md`.
-- **Kind**: a bug if the discovery file or ticket says so; **UI** if the plan or diff
+  reuses it as the plan slug). Look for `<work dir>/<key>-spec.md`.
+- **Kind**: a bug if the spec file or ticket says so; **UI** if the plan or diff
   touches pages, components or styles.
 - **Review**: yes by default, so the code review runs alongside instead of as a later
   stage. No when only some steps are in scope, or the user asked only about the plan or
@@ -67,7 +68,7 @@ Focus / skip: <anything the user asked for, or "none">
 Return the report in the format from your instructions.
 ```
 
-2. **Bug**: `debugger`, with this brief. The discovery file's `## Ticket text` is the
+2. **Bug**: `debugger`, with this brief. The spec file's `## Ticket text` is the
    ticket. If there is no such section, fetch the ticket (the matching section of
    `references/trackers.md` only) and paste its description, acceptance
    criteria and requirement-changing comments under `Ticket text:` instead:
@@ -76,8 +77,8 @@ Return the report in the format from your instructions.
 Mode: verify-fix
 Repository: <absolute path>   Fix ref / base: <the target> / <its merge base>
 Ticket: <ID (tracker) + URL>
-Discovery file: <absolute path; read its ## Ticket text>
-Ticket text: <verbatim, only if the discovery file has none; else "in the discovery file">
+Spec file: <absolute path; read its ## Ticket text and ## Findings>
+Ticket text: <verbatim, only if the spec file has none; else "in the spec file">
 Constraints: dependency installs <allowed from lockfile | not allowed>; local services <allowed | not allowed>
 Uncommitted changes in working tree: <yes/no>
 Scratch dir: <work dir>/debug/<lowercase ticket ID or key>

@@ -28,7 +28,7 @@ git rev-parse HEAD; git log --oneline origin/HEAD..HEAD 2>/dev/null || git log -
 
 It prints the full HEAD, the commits and diff stat against the base, repo plans, and the
 work dir (this repo's folder outside the repo) with its ticket plans and stage files. Then
-read, in one parallel batch, this key's stage files that exist (`<work dir>/<key>-discovery.md`,
+read, in one parallel batch, this key's stage files that exist (`<work dir>/<key>-spec.md`,
 `-verify.md`, `-review.md`; short index files) and the plan, for its title, ticket and goal.
 Say which stage files are missing.
 

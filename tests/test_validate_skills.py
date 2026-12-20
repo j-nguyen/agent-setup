@@ -113,3 +113,25 @@ class SkillCopyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SkillMapTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.src = Path(self._tmp.name) / "skills-instructions.md"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_repo_map_matches_skills(self):
+        ag.validate_skill_map(ag.load_skills())
+
+    def test_missing_skill_fails(self):
+        self.src.write_text("- Plan a change: `eng-plan`\n")
+        with self.assertRaisesRegex(ValueError, "add a line for eng-review"):
+            ag.validate_skill_map([("eng-plan", Path()), ("eng-review", Path())], self.src)
+
+    def test_unknown_skill_fails(self):
+        self.src.write_text("- Plan a change: `eng-plan`\n- Old: `eng-discover`\n")
+        with self.assertRaisesRegex(ValueError, "eng-discover"):
+            ag.validate_skill_map([("eng-plan", Path())], self.src)

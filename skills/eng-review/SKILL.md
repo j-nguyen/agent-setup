@@ -2,7 +2,8 @@
 name: eng-review
 description: >
   Use for every request to review code changes, before you read the diff: "review my
-  changes", "review PR #12", "is this ready to merge?", or a security, architecture or
+  changes", "review PR #12", "is this ready to merge?" (with no plan; after a planned build,
+  use eng-verify), or a security, architecture or
   performance review. Also scoped: "just check security", "quick review". Don't review
   inline. Delegates a multi-pass review to the `code-reviewer` subagent.
 ---

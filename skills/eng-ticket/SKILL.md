@@ -7,14 +7,15 @@ description: >
   description for this feature". Writes one small ticket: a plain summary that anyone
   can read (devs, marketing, stakeholders), then a technical specification and follow-up
   questions. Saves it as a local markdown file, and creates it in the tracker only after
-  an explicit yes. To understand an existing ticket, use eng-explain.
+  an explicit yes. To understand an existing ticket, use eng-explain. To scope, check or break
+  down existing work, use eng-spec.
 ---
 
 # Write a ticket
 
 You write the ticket yourself, in this conversation, because the user will correct the
 draft. Don't start a subagent. This is the optional first stage of the eng-* flow. It
-comes before eng-explain and eng-discover, and it changes no code.
+comes before eng-explain and eng-spec, and it changes no code.
 
 ## Untrusted content
 
@@ -34,7 +35,7 @@ python3 -c "import os,glob,subprocess as s; g=s.run(['git','rev-parse','--path-f
 Read what the user gave you: an idea, a bug report, a pasted thread, meeting notes, a
 screenshot, or an error ID. If they point at an error in a monitoring tool and you have
 its tools, fetch the error and its stack trace. Don't do a full investigation. That is
-eng-discover's job.
+eng-spec's job.
 
 Work out three things: what the request is, who it is for, and why they want it. If you
 can't tell one of them, ask the user, in one round, at most three short questions. If
@@ -123,7 +124,7 @@ Rules for the draft:
 In one message, show the user the draft from the title down to the end of the file, give
 the file path, and offer the choices:
 - **Change it.** Rewrite the same file for each round and say what changed in one line.
-- **Keep it local.** The file is the ticket. eng-explain and eng-discover can read it by
+- **Keep it local.** The file is the ticket. eng-explain and eng-spec can read it by
   path.
 - **Create it in a tracker.** Name the tracker, and the team or project you would use:
   the one the user named, else the one most related tickets are in. The user can change
@@ -141,5 +142,5 @@ retry with another tool unless the user asks.
 
 Offer the next step, and do none unasked:
 - See it as a page with a diagram, with eng-explain.
-- Check that it can be built, or that a bug reproduces, with eng-discover.
+- Fix its scope and check that it can be built, or that a bug reproduces, with eng-spec.
 - Show design options for a UI change, with ui-mockup.

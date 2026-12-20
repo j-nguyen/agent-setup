@@ -3,7 +3,7 @@ name: debugger
 description: >
   Reproduces a reported bug locally. Give it the ticket text, repo path and mode
   (reproduce or verify-fix). It adds a failing repro test, runs it and returns a
-  verdict, root cause and fix. Adds files only. Used by eng-discover, eng-verify.
+  verdict, root cause and fix. Adds files only. Used by eng-spec, eng-verify.
 access: edit
 claude:
   model: sonnet
@@ -50,9 +50,9 @@ Principles:
 
 <!-- include: shared/code-search.md -->
 
-<!-- include: skills/eng-discover/references/reproduce.md -->
+<!-- include: skills/eng-spec/references/reproduce.md -->
 
-<!-- include: skills/eng-discover/references/report-format.md -->
+<!-- include: skills/eng-spec/references/report-format.md -->
 
 End the report with this exact line, so the coordinator can tell the subagent produced it:
 

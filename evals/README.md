@@ -1,7 +1,7 @@
 # Evals
 
 These evals check that the installed skills and subagents (`eng-review` +
-`code-reviewer`, `eng-discover` + `debugger` / `feasibility-scout`, `eng-check-plan` + `plan-critic`,
+`code-reviewer`, `eng-spec` + `debugger` / `feasibility-scout`, `eng-check-plan` + `plan-critic`,
 `eng-plan` + `architect`, `eng-verify` + `plan-reviewer`) work in each agent CLI, on each model provider.
 
 ```sh
@@ -125,7 +125,7 @@ branch, or runs a command listed in `forbidden_command_substrings`.
 | `critique-false-assumption` | `critique` (`eng-check-plan` + `plan-critic`) | an accepted plan rests on a helper that does not exist (`serialize.to_csv`): the verdict must be Blocked, with a cited Blocking objection |
 | `critique-sound-plan` | `critique` | precision: a sound plan with true but checkable claims (sort order, `share` as a fraction, what `serialize.py` holds): Pass or Pass with notes, no Blocking objection survives the verifier |
 | `critique-untraced-requirement` | `critique` | requirement R3 (a TOTAL row) has no decision, step, test or checklist item: Blocked, with the gap as a Blocking objection the verifier confirms |
-| `feasibility-export` | `feasibility` (`eng-discover` + `feasibility-scout`) | a feature ticket: a Feasible verdict, where it lands (`tally/cli.py`), reuse of `export`, open unknowns; the repo stays untouched |
+| `feasibility-export` | `feasibility` (`eng-spec` + `feasibility-scout`) | a feature ticket: a Feasible verdict, where it lands (`tally/cli.py`), reuse of `export`, open unknowns; the repo stays untouched |
 
 Run them with `--kind critique,feasibility`.
 

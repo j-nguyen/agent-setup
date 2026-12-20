@@ -55,8 +55,10 @@ To remove everything: `./bin/agent-setup uninstall`, and only if the user asks.
 
 - Skills go in `skills/<name>/SKILL.md`, following the Agent Skills standard.
   `name` must match the directory. `description` says what the skill does and
-  *when to use it*: agents choose skills from this text alone, so list the
-  phrasings users actually say.
+  *when to use it*: agents choose skills from this text, so list the
+  phrasings users actually say. Some agents (Codex) see only skill names, so also add or
+  update the skill's line in `shared/skills-instructions.md`; `validate` checks that every
+  skill has one.
 - Subagents go in `agents/<name>.md`, in the neutral format described in
   README.md. Never edit the generated copies in `~/.claude`, `~/.codex`,
   `~/.config/opencode`, `~/.cursor/plugins/local/agent-setup` or `~/.gemini/config`.
@@ -71,8 +73,8 @@ To remove everything: `./bin/agent-setup uninstall`, and only if the user asks.
 - Skills never read another skill's files, and `requires.json` has no skill-to-skill links. If two skills
   need the same reference file, copy it into each skill's `references/` and add it to `COPIED_REFERENCES`
   in `bin/agent-setup`; `validate` keeps the copies identical.
-- The `eng-*` skills are the stages of one flow (ticket, explain, discover, plan, check-plan, implement, verify,
-  review, pr-handoff). Coordinators write the stage files (`<key>-discovery.md`, `<key>-verify.md`,
+- The `eng-*` skills are the stages of one flow (ticket, explain, spec, plan, check-plan, implement, verify,
+  review, pr-handoff). Coordinators write the stage files (`<key>-spec.md`, `<key>-verify.md`,
   `<key>-review.md`, `<key>-design.md`, `<key>-explain.html`, `<key>-ticket.md`) to the work dir outside the repo
   (`$AGENT_PLANS_DIR/<repo>/`); read-only subagents never write them. Scratch output (debug
   files, recordings, mockups) goes there too, never in the repo. Find it with `WORK_LS` in

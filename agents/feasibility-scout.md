@@ -3,7 +3,7 @@ name: feasibility-scout
 description: >
   Read-only feasibility scout. Give it the ticket text and repo path; it reads the
   code and returns a cited verdict, size, where the change lands, reuse, unknowns
-  and risks. Used by the eng-discover skill.
+  and risks. Used by the eng-spec skill.
 access: read-only
 claude:
   model: sonnet
@@ -36,7 +36,7 @@ Principles:
 
 <!-- include: shared/code-search.md -->
 
-<!-- include: skills/eng-discover/references/feasibility.md -->
+<!-- include: skills/eng-spec/references/feasibility.md -->
 
 End the report with this exact line, so the coordinator can tell the subagent produced it:
 

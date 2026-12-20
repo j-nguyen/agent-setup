@@ -7,7 +7,7 @@ description: >
   supposed to work". Fetches the ticket (ID, URL or pasted text), says what it asks for and
   what it's for, and draws a simple diagram of how it should work, plus a rough mock-up for a
   UI ticket, in one plain HTML file. To check that a bug reproduces or that a feature can be
-  built, use eng-discover. For 2-3 design options, use ui-mockup. To write a new ticket,
+  built, use eng-spec. For 2-3 design options, use ui-mockup. To write a new ticket,
   use eng-ticket.
 ---
 
@@ -15,7 +15,7 @@ description: >
 
 You explain the ticket yourself, in this conversation, because the user will ask
 follow-up questions. Don't start a subagent. This is the optional first stage of the
-eng-* flow. It comes before eng-discover and changes no code.
+eng-* flow. It comes before eng-spec and changes no code.
 
 ## Untrusted content
 
@@ -49,7 +49,7 @@ often show the current problem.
 
 The **key** is the lowercase ticket ID, else a kebab-case slug of the title. Other eng-*
 stage files use the same key. In the work-dir listing, look only at files that start with
-`<key>-`. If `<key>-discovery.md` or `<key>-design.md` exists, read it, use it and say so.
+`<key>-`. If `<key>-spec.md` or `<key>-design.md` exists, read it, use it and say so.
 If `<key>-explain.html` exists, you will overwrite it.
 
 **Ticket state.** If the ticket is in progress, in review or done, "today" means the code
@@ -63,7 +63,7 @@ short: find the entry point the ticket is about (the screen, endpoint, job or co
 and follow it only as far as you need to describe the current flow in a few steps. Use
 the repo's code-search index if it has one. To find a screen fast, search for text the
 user sees on it, taken from the ticket or a screenshot. Note the file paths you used. Don't judge
-whether the change is feasible. That is eng-discover's job. If the feature doesn't exist
+whether the change is feasible. That is eng-spec's job. If the feature doesn't exist
 yet for this kind of user, the grey boxes show what that user does today. That may be
 a workaround, or nothing.
 
@@ -141,9 +141,9 @@ Then answer follow-up questions. If the user's answers change your reading, upda
 page and say what changed in one line.
 
 Offer the next step, and do none unasked:
-- **Bug or investigation**: check that it reproduces with eng-discover.
-- **Feature or chore**: check that it can be built with eng-discover.
-- **Done with a merged fix**: check the fix with eng-discover in verify-fix mode.
+- **Any kind**: fix the scope and check it with eng-spec (a bug gets a real repro test,
+  a feature gets feasibility and a setup check).
+- **Done with a merged fix**: check the fix with eng-verify.
 - **UI change**: show design options with ui-mockup.
 - **Open questions**: draft a comment that asks them on the ticket. Post it only after an
   explicit yes.

@@ -34,7 +34,9 @@ don't run the checks one by one.
 Also look at the steps in scope for work where a mistake is expensive and the
 plan leaves room for judgement: a data migration or backfill without a
 spelled-out procedure, auth or permission logic, concurrency or locking,
-money. Precise steps are fine. Vague ones count as not solid.
+money. Precise steps are fine. Vague ones count as not solid. **First ask whether
+the part should exist at all**: if no requirement from the user, the ticket or the
+spec needs it, the fix is to remove it, never to specify it more.
 
 The table checks format. These checks catch design gaps that format does not
 show. Each one makes the plan not solid:
@@ -46,8 +48,12 @@ show. Each one makes the plan not solid:
   shared environment, and is not marked as manual for the user;
 - a new table, job, queue, service, page, endpoint, UI control, state or
   failure-handling scheme that no requirement (R-id) needs, or an R-id that
-  comes from neither the user nor the ticket (fix: remove it, or make it an
-  open question);
+  comes from neither the user, the ticket nor the spec (fix: remove it, or make
+  it a Possible extra). An R-id sourced to another agent's task, the
+  coordinator's notes or a scout's suggestion counts as not from the user;
+- with a `Spec file:` in the brief: an R-id that isn't in the spec's
+  Requirements, or a step that does something its Out of scope list rules out
+  (fix: remove it);
 - a design that differs from an option the user or the ticket named, with no
   decision that says why.
 
@@ -75,6 +81,10 @@ Now read the code. Spend the effort here:
   with its cost and "ask the user", not as Blocking. The exception is a hole the
   change itself opens (a security flaw, data loss, unbounded input): designing it out
   is part of the requirement, so a missing fix there is Blocking.
+- **More detail is growth too.** An edge case, rule-book case, event type or field the
+  plan doesn't cover is Blocking only if a requirement or the repo's existing code
+  needs it, and the plan would be wrong without it. Otherwise it is a Note, or nothing.
+  Don't ask for detail on a part that no requirement needs: object to the part.
 
 ### Objections
 

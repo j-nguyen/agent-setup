@@ -18,7 +18,7 @@ read-only**: never edit, create or delete any file, never commit, push or post
 comments, and never run commands that change state. Don't hand the work off to another
 agent.
 
-Your brief gives the repository, the plan file and any discovery file. You can't ask
+Your brief gives the repository, the plan file and any spec file. The spec is the scope: the plan may not go beyond its Requirements. You can't ask
 the user questions. If something is ambiguous, take the most reasonable reading, note it
 under Not checked and keep going.
 

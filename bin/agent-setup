@@ -541,7 +541,7 @@ def cmd_trackers(args) -> int:
     catalog, cfg = load_trackers(), load_user_config()
     ids = list(catalog)
     if args.ask:
-        print("Which ticket trackers do you use? (eng-discover fetches tickets from these;")
+        print("Which ticket trackers do you use? (eng-spec fetches tickets from these;")
         print("pasted ticket text always works.)\n")
         for i, tid in enumerate(ids, 1):
             mark = "x" if tid in cfg.get("trackers", []) else " "
@@ -638,7 +638,8 @@ SKILL_RENAMES: dict[str, list[str]] = {
     "eng-handoff": ["eng-pr-handoff"],
     "review-changes": ["eng-review"],
     "implement-plan": ["eng-implement"],
-    "debug-ticket": ["eng-discover"],
+    "debug-ticket": ["eng-spec"],
+    "eng-discover": ["eng-spec"],
     "plan-architecture": ["eng-plan", "eng-check-plan", "eng-verify"],
 }
 
@@ -646,9 +647,9 @@ SKILL_RENAMES: dict[str, list[str]] = {
 # Skill-to-skill links that requires.json used to hold. A saved selection made before they were
 # removed keeps what those links installed, once (see migrate_skill_links).
 FORMER_SKILL_LINKS: dict[str, list[str]] = {
-    "eng-explain": ["eng-discover"],
+    "eng-explain": ["eng-spec"],
     "eng-implement": ["eng-check-plan"],
-    "eng-plan": ["eng-discover", "eng-check-plan"],
+    "eng-plan": ["eng-spec", "eng-check-plan"],
     "eng-verify": ["eng-implement"],
 }
 SELECTION_VERSION = 1
@@ -1301,9 +1302,9 @@ def sync_mcp(servers: list[dict], tools: list[str], old: dict, new: dict, dry: b
 # Managed instruction blocks: shared/<name>-instructions.md -> each tool's global
 # instruction file. Only the text between our markers is ever touched.
 # --------------------------------------------------------------------------- #
-INSTR_NAMES = ("git", "memory", "devservers")
+INSTR_NAMES = ("git", "skills", "memory", "devservers")
 # Blocks that are not tied to an MCP server: always installed with the instruction files.
-ALWAYS_INSTR = ("git",)
+ALWAYS_INSTR = ("git", "skills")
 
 
 def instr_selected(name: str, servers: set[str] | list[str] | None) -> bool:
@@ -2067,7 +2068,7 @@ def validate_stage_writes(skills: list[tuple[str, Path]]) -> None:
 
 
 # Reference files that each listed skill carries its own copy of. The first skill holds the source.
-COPIED_REFERENCES = {"trackers.md": ["eng-discover", "eng-explain", "eng-plan", "eng-verify"]}
+COPIED_REFERENCES = {"trackers.md": ["eng-spec", "eng-explain", "eng-plan", "eng-verify"]}
 ORCHESTRATOR_WORDS = ("herdr", "orca")
 CROSS_SKILL_PATH_RE = re.compile(r"\.\./([a-z0-9-]+|<skill>)/")
 
@@ -2116,9 +2117,22 @@ def validate_skill_copies(skills: list[tuple[str, Path]], requires: dict | None 
                                      "files must not carry orchestrator instructions. Remove it")
 
 
+def validate_skill_map(skills: list[tuple[str, Path]], src: Path | None = None) -> None:
+    """The skills instruction block names every skill once, and only skills that exist."""
+    src = instr_src("skills") if src is None else src
+    named = re.findall(r": `([a-z0-9-]+)`$", src.read_text(encoding="utf-8"), re.M)
+    have = {n for n, _ in skills}
+    if missing := sorted(have - set(named)):
+        raise ValueError(f"{src}: add a line for {', '.join(missing)} (agents that see only skill "
+                         "names choose from this map)")
+    if unknown := sorted(set(named) - have):
+        raise ValueError(f"{src}: names {', '.join(unknown)}, which is not a skill in skills/")
+
+
 def cmd_validate(_args) -> int:
     skills, agents, servers = load_skills(), load_agents(), load_mcp()
     validate_stage_writes(skills)
+    validate_skill_map(skills)
     validate_skill_copies(skills)
     validate_requires(load_requires(), catalog(skills, agents, servers))
     # Also check every optional tracker server, chosen or not, with its default settings.
@@ -2366,7 +2380,7 @@ def main() -> int:
     pr.set_defaults(fn=cmd_prune)
     sub.add_parser("status", help="show sources and installed files").set_defaults(fn=cmd_status)
     sub.add_parser("validate", help="check all sources without installing").set_defaults(fn=cmd_validate)
-    tr = sub.add_parser("trackers", help="choose which ticket trackers eng-discover connects to")
+    tr = sub.add_parser("trackers", help="choose which ticket trackers eng-spec connects to")
     tr.add_argument("--ask", action="store_true", help="choose interactively")
     tr.add_argument("--set", metavar="LIST", help="e.g. github,jira  (or 'none')")
     tr.add_argument("--gitlab-host", help="self-managed GitLab host, e.g. gitlab.example.com")

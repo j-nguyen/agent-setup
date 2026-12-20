@@ -4,7 +4,7 @@ description: >
   Read-only production log triage. Give it the mode (diagnose or baseline), the ticket
   text, repo path, ids and time window. Diagnose finds the cause of a bug or investigation,
   with confidence and repro leads. Baseline describes how an existing feature behaves in
-  production before a change. Used by eng-discover.
+  production before a change. Used by eng-spec.
 access: read-only
 claude:
   model: sonnet
@@ -36,7 +36,7 @@ history modifier. Quote globs. Don't search dependency or build folders.
 
 <!-- include: shared/code-search.md -->
 
-<!-- include: skills/eng-discover/references/observability.md -->
+<!-- include: skills/eng-spec/references/observability.md -->
 
 End the report with this exact line, so the coordinator can tell the subagent produced it:
 

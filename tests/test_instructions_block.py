@@ -188,7 +188,7 @@ class TwoBlockTests(TempHomeCase):
         self.assertTrue(block.startswith(
             "<!-- >>> agent-setup devservers (managed; edit shared/devservers-instructions.md) >>> -->\n"))
         self.assertTrue(block.endswith("\n<!-- <<< agent-setup devservers <<< -->"))
-        self.assertEqual(list(self.m.instruction_blocks()), ["git", "memory", "devservers"])
+        self.assertEqual(list(self.m.instruction_blocks()), ["git", "skills", "memory", "devservers"])
 
     def test_sync_adds_both_blocks_then_is_ok_and_uninstall_removes_both(self):
         codex = self.m.instruction_files()["codex"]
@@ -220,8 +220,9 @@ class TwoBlockTests(TempHomeCase):
         codex.write_text(f"top\n\n{mem}\n\nmiddle\n\n{stale}\n\nbottom\n")
         r = self.run_cli("sync", "--targets", "codex")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        git = self.m.load_instruction_block("git")  # always installed, appended after the user's text
-        self.assertEqual(codex.read_text(), f"top\n\n{mem}\n\nmiddle\n\n{dev}\n\nbottom\n\n{git}\n")
+        # git and skills are always installed, appended after the user's text
+        git, skills = self.m.load_instruction_block("git"), self.m.load_instruction_block("skills")
+        self.assertEqual(codex.read_text(), f"top\n\n{mem}\n\nmiddle\n\n{dev}\n\nbottom\n\n{git}\n\n{skills}\n")
         self.assertIn(f"ok        {codex}  (memory block)", r.stdout)
         self.assertIn(f"update    {codex}  (devservers block)", r.stdout)
 

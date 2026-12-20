@@ -108,9 +108,9 @@ class CoreTests(SelectionCase):
     def test_new_items_are_those_the_choice_does_not_mention(self):
         cat = self.load()[3]
         maps = self.m.selection_maps(cat, set())
-        del maps["skills"]["eng-discover"]
+        del maps["skills"]["eng-spec"]
         new = self.m.new_items({"selection": maps}, cat)
-        self.assertEqual(new, {"skills": ["eng-discover"], "agents": [], "mcp": []})
+        self.assertEqual(new, {"skills": ["eng-spec"], "agents": [], "mcp": []})
 
     def test_old_skill_names_migrate_in_a_saved_selection(self):
         cat = self.load()[3]
@@ -119,7 +119,7 @@ class CoreTests(SelectionCase):
                                         "eng-implement": False}, "agents": {}, "mcp": {}}}
         sel = self.m.saved_selection(cfg)
         self.assertEqual(sel["skills"], {"eng-plan": True, "eng-check-plan": True, "eng-verify": True,
-                                         "eng-review": False, "eng-discover": True,
+                                         "eng-review": False, "eng-spec": True,
                                          "eng-implement": False})  # an existing new key wins
         # The rewrite is in place, so the next config save keeps it.
         self.assertIs(cfg["selection"]["skills"], sel["skills"])
@@ -210,8 +210,9 @@ class SyncTests(SelectionCase):
         self.assertEqual(self.installed_agents(), ["code-reviewer", "finding-verifier"])
         self.assertNotIn("memory", self.codex_config() if (Path(self.env["CODEX_HOME"]) / "config.toml").exists()
                          else "")
-        # No MCP server is selected, so only the always-on git block is installed.
-        self.assertEqual(self.instructions(), self.m.load_instruction_block("git") + "\n")
+        # No MCP server is selected, so only the always-on git and skills blocks are installed.
+        self.assertEqual(self.instructions(), self.m.load_instruction_block("git") + "\n\n"
+                         + self.m.load_instruction_block("skills") + "\n")
         self.assertFalse(self.config()["selection"]["agents"]["code-reviewer"])
 
     def test_deselecting_removes_only_what_was_installed_for_it(self):
@@ -255,24 +256,24 @@ class SyncTests(SelectionCase):
     def test_new_items_are_skipped_with_yes_and_without_a_tty(self):
         self.ok("select", "--only", "eng-review")
         cfg = self.config()
-        del cfg["selection"]["skills"]["eng-discover"]
+        del cfg["selection"]["skills"]["eng-spec"]
         self.config_file().write_text(json.dumps(cfg))
         for extra in (("--yes",), ()):  # run_cli has no TTY, so both skip
             r = self.ok("sync", *extra, *TARGETS)
-            self.assertIn("skipped   skills/eng-discover", r.stdout)
-            self.assertIn("select --add skills/eng-discover", r.stdout)
+            self.assertIn("skipped   skills/eng-spec", r.stdout)
+            self.assertIn("select --add skills/eng-spec", r.stdout)
             self.assertEqual(self.config(), cfg)
-            self.assertNotIn("eng-discover", self.installed_skills())
+            self.assertNotIn("eng-spec", self.installed_skills())
 
     def test_dry_run_lists_new_items_and_never_asks(self):
         self.ok("select", "--only", "eng-review")
         cfg = self.config()
-        del cfg["selection"]["skills"]["eng-discover"]
+        del cfg["selection"]["skills"]["eng-spec"]
         self.config_file().write_text(json.dumps(cfg))
         r = self.ok("sync", "--dry-run", *TARGETS)
-        self.assertIn("new (not selected)  skills/eng-discover", r.stdout)
+        self.assertIn("new (not selected)  skills/eng-spec", r.stdout)
         self.assertEqual(self.config(), cfg)
-        new = {"skills": ["eng-discover"], "agents": [], "mcp": []}
+        new = {"skills": ["eng-spec"], "agents": [], "mcp": []}
         with mock.patch.object(self.m, "is_interactive", return_value=True), \
                 mock.patch("builtins.input", side_effect=AssertionError("must not ask")):
             self.assertEqual(self.m.resolve_new_items(cfg, new, {}, dry=True, yes=False), cfg)
@@ -308,9 +309,9 @@ class SelectCommandTests(SelectionCase):
         self.assertEqual([n for n, v in maps["mcp"].items() if v], ["memory"])
         self.assertEqual([n for n, v in maps["agents"].items() if v], ["architect"])
         self.assertFalse(any(maps["skills"].values()))
-        self.ok("select", "--skip", "skills/eng-discover")
+        self.ok("select", "--skip", "skills/eng-spec")
         maps = self.maps()
-        self.assertFalse(maps["skills"]["eng-discover"])
+        self.assertFalse(maps["skills"]["eng-spec"])
         self.assertTrue(maps["skills"]["eng-review"])
         self.ok("select", "--all")
         self.assertTrue(all(all(v.values()) for v in self.maps().values()))
@@ -341,9 +342,9 @@ class SelectCommandTests(SelectionCase):
     def test_legacy_selection_keeps_former_skill_links_once(self):
         self.write_legacy_only("eng-plan", "eng-implement")
         r = self.ok("sync", *TARGETS)
-        self.assertIn("Kept eng-check-plan, eng-discover", r.stdout)
+        self.assertIn("Kept eng-check-plan, eng-spec", r.stdout)
         self.assertEqual(self.installed_skills(),
-                         ["eng-check-plan", "eng-discover", "eng-implement", "eng-plan"])
+                         ["eng-check-plan", "eng-implement", "eng-plan", "eng-spec"])
         self.assertTrue({"architect", "implementer", "plan-critic", "debugger", "feasibility-scout"}
                         <= set(self.installed_agents()))
         self.assertEqual(self.config()["selection_version"], 1)
@@ -352,13 +353,13 @@ class SelectCommandTests(SelectionCase):
         self.assertNotIn("Kept", r.stdout)
         self.ok("sync", *TARGETS)
         self.assertNotIn("eng-check-plan", self.installed_skills())
-        self.assertIn("eng-discover", self.installed_skills())
+        self.assertIn("eng-spec", self.installed_skills())
 
     def test_read_only_commands_do_not_write_the_config(self):
         self.write_legacy_only("eng-plan", "eng-implement")
         before = self.config_file().read_text()
         r = self.ok("sync", "--dry-run", *TARGETS)
-        self.assertIn("Would keep eng-check-plan, eng-discover", r.stdout)
+        self.assertIn("Would keep eng-check-plan, eng-spec", r.stdout)
         self.assertNotIn("Kept", r.stdout)
         self.assertIn("eng-check-plan", r.stdout)
         for cmd in (("select",), ("status",), ("validate",)):
@@ -373,11 +374,11 @@ class SelectCommandTests(SelectionCase):
         self.assertTrue(cfg["selection"]["skills"]["eng-check-plan"])
         self.assertNotIn("_pending_migration", cfg)
         self.write_legacy_only("eng-plan")
-        r = self.ok("select", "--remove", "eng-discover")
-        self.assertIn("Kept eng-discover, eng-check-plan", r.stdout)
+        r = self.ok("select", "--remove", "eng-spec")
+        self.assertIn("Kept eng-spec, eng-check-plan", r.stdout)
         cfg = self.config()
         self.assertEqual(cfg["selection_version"], 1)
-        self.assertFalse(cfg["selection"]["skills"]["eng-discover"])
+        self.assertFalse(cfg["selection"]["skills"]["eng-spec"])
         self.assertNotIn("_pending_migration", cfg)
 
     def test_legacy_selection_follows_former_links_transitively(self):
@@ -414,7 +415,7 @@ class SelectCommandTests(SelectionCase):
         out = self.ok("select").stdout
         self.assertIn("[x] skills/eng-review", out)
         self.assertIn("[+] agents/code-reviewer", out)
-        self.assertIn("[ ] skills/eng-discover", out)
+        self.assertIn("[ ] skills/eng-spec", out)
 
     def test_ask_checklist_toggles_and_saves(self):
         cat = self.m.catalog(self.m.load_skills(), self.m.load_agents(), self.m.load_mcp())
@@ -463,10 +464,10 @@ class DoctorStatusTests(SelectionCase):
     def test_doctor_flags_a_selected_item_that_is_not_installed(self):
         self.ok("select", "--only", "eng-review")
         self.run_cli("sync", path=str(self.bin))
-        self.ok("select", "--add", "eng-discover")
+        self.ok("select", "--add", "eng-spec")
         r = self.run_cli("doctor", path=str(self.bin))
         self.assertEqual(r.returncode, 1, r.stdout)
-        self.assertIn("skill eng-discover not linked", r.stdout)
+        self.assertIn("skill eng-spec not linked", r.stdout)
 
     def fake_psql(self, version: str) -> None:
         f = self.bin / "psql"
@@ -508,7 +509,7 @@ class DoctorStatusTests(SelectionCase):
         self.ok("select", "--only", "eng-review")
         out = self.ok("status").stdout
         self.assertIn("not selected:", out)
-        self.assertIn("skills/eng-discover", out)
+        self.assertIn("skills/eng-spec", out)
         self.assertIn("also installs agents/code-reviewer", out)
         self.assertIn("skills:    eng-review", out)
 

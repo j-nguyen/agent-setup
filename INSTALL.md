@@ -61,7 +61,7 @@ Restart both CLIs. Check the following items.
 
 ## 3. Ticket trackers
 
-`install.sh` asks which trackers you use, so `eng-discover` can fetch tickets
+`install.sh` asks which trackers you use, so `eng-spec` can fetch tickets
 itself. Pasted ticket text always works, even with none chosen.
 
 | Choice | What gets set up | You do once |
@@ -102,7 +102,7 @@ agent-setup select                      # show the current choice
 agent-setup select --ask                # checklist: toggle numbers or names, 'all', 'none', Enter saves
 agent-setup select --only eng-review,memory   # just these
 agent-setup select --skip record-feature          # everything except these
-agent-setup select --add eng-discover             # change the saved choice
+agent-setup select --add eng-spec                 # change the saved choice
 agent-setup select --remove memory
 agent-setup select --all                          # back to everything
 agent-setup sync                        # installs the chosen items, removes what it installed for the rest
@@ -119,7 +119,9 @@ and runs the same command.
 - **Instruction blocks.** The `memory` and `devservers` blocks in each tool's instruction
   file follow their MCP servers. Deselect a server and `sync` removes its block. The `git`
   block (from `shared/git-instructions.md`: agents never commit, amend or push for you)
-  is not tied to a server and is always installed.
+  and the `skills` block (from `shared/skills-instructions.md`: which skill fits which
+  request, for agents that see only skill names) are not tied to a server and are always
+  installed.
 - **Trackers.** Tracker servers (`jira`, `gitlab`, `linear`) are not part of this choice.
   `agent-setup trackers` controls them.
 - **New items.** When a `git pull` adds an item that your choice does not mention, `sync`
@@ -308,13 +310,13 @@ you haven't done yet, and `FIX` lines say exactly what to run.
 
 Then **restart any open agent sessions** and try it in a real repo:
 - "review my changes before I merge" → `eng-review` skill → `code-reviewer` subagent
-- "does issue #123 reproduce?" (or paste a bug report) → `eng-discover` skill → `debugger` subagent
+- "does issue #123 reproduce?" (or paste a bug report) → `eng-spec` skill → `debugger` subagent
 - "plan this feature", then "check the plan", "implement the plan", "does it match the plan?"
   → `eng-plan`, `eng-check-plan`, `eng-implement`, `eng-verify`; "write the PR description" → `eng-pr-handoff`; "where was I on PROJ-123?" → `eng-resume`
 
 Upgrading from the earlier skill names? A saved choice that uses them is rewritten to
 the new `eng-*` names on the next `sync` (the old planning skill becomes `eng-plan`,
-`eng-check-plan` and `eng-verify`; `eng-handoff` became `eng-pr-handoff`), and the old names still work on the command line.
+`eng-check-plan` and `eng-verify`; `eng-handoff` became `eng-pr-handoff`; `eng-discover` became `eng-spec`), and the old names still work on the command line.
 The map is `SKILL_RENAMES` in `bin/agent-setup`.
 
 ## 5. Day to day

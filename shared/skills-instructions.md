@@ -9,8 +9,8 @@ Some agents see only skill names, not their descriptions. Choose by what the use
 - Plan or design a change, a design doc or RFC, update a plan: `eng-plan`
 - Check a plan ("is the plan solid?", "ready to implement?"): `eng-check-plan`
 - Build from a plan ("implement the plan", "build it"): `eng-implement`
-- After a planned build: "does it match the plan?", "is it ready to merge?"; and "is X fixed?", "does the fix work?": `eng-verify`
-- Review code changes, a PR, or a security, architecture or performance review; "is it ready to merge?" with no plan: `eng-review`
+- Check that a build does what its plan, spec or ticket asks: "does it match the plan?", "did we build what was asked?", scope creep, "is X fixed?", "does the fix work?": `eng-verify`
+- Review code changes, a PR, or a security, architecture or performance review; "is it ready to merge?": `eng-review`
 - PR description, ticket comment, wrap up finished work: `eng-pr-handoff`
 - Pick up half-done work ("resume X", "where was I?", "what's next?"): `eng-resume`
 - Record a feature walkthrough with video and screenshots: `record-feature`

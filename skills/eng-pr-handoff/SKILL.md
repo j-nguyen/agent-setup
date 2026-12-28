@@ -30,7 +30,8 @@ It prints the full HEAD, the commits and diff stat against the base, repo plans,
 work dir (this repo's folder outside the repo) with its ticket plans and stage files. Then
 read, in one parallel batch, this key's stage files that exist (`<work dir>/<key>-spec.md`,
 `-verify.md`, `-review.md`; short index files) and the plan, for its title, ticket and goal.
-Say which stage files are missing.
+None of them is required: say in one line which are missing, and draft from the diff,
+the commits and what the user says.
 
 If the verify file's sha isn't HEAD, or the review file predates later commits, say the
 result may be stale and offer to re-run eng-verify or eng-review first.
@@ -41,7 +42,7 @@ result may be stale and offer to re-run eng-verify or eng-review first.
 by area, in plain words; how it was checked (the verify verdict and tests, the review
 verdict); then these lists, each only if non-empty:
 - **Open findings**: unresolved review findings, with ids and severity;
-- **Not yet**: the verify file's `**Not yet:**` ids and deviations still open;
+- **Not yet**: the verify file's `**Not yet:**` ids, and its deviations and unplanned changes still open;
 - **Manual steps**: migrations, deploys, config or infrastructure changes for a person.
 
 **Ticket comment**: three to six lines for the people following the ticket: what was

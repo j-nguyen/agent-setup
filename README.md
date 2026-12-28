@@ -76,22 +76,25 @@ deleting the whole folder is always safe.
   where each issue lands and a setup check (accounts, keys, env vars, infra, migrations,
   services, decisions; each marked exists, missing or unknown). It writes
   `<work dir>/<key>-spec.md`: requirements with their source, out of scope, findings,
-  issues, setup checklist and open questions. Once you accept it the spec is frozen, and
-  `eng-plan` and `eng-check-plan` keep the plan inside it. The debugger only *adds* files
-  (a repro test in the repo, scratch in the work folder); its verify-fix mode runs from
-  `eng-verify`.
-- **`eng-plan` skill + `architect` subagent**: plan before you build. The `architect`
-  investigates the codebase (and the spec file), weighs 2–3 options and writes a
-  plan (decisions, design, implementation steps, test plan, risks, open questions and a
-  conformance checklist) to `docs/plans/<slug>.md`, or to the ticket plans directory
-  for a ticket plan. It fetches the ticket the way `eng-spec` does.
+  issues, setup checklist and open questions. For a feature it first agrees the goal, the
+  smallest version and what is out, before any code check. One spec covers one issue, with a
+  limit of about 10 requirements and 900 words, and each requirement must come from the user or
+  the ticket. Larger work gets an overview and one spec per issue. Once you accept it the spec
+  is frozen. The debugger only *adds* files (a repro test in the repo, scratch in the work
+  folder); its verify-fix mode runs from `eng-verify`.
+- **`eng-plan` skill + `architect` subagent**: plan one issue before you build it, from a
+  spec, a ticket or what you say. The `architect` investigates the codebase and writes a
+  short plan (decisions, steps, test plan, open questions and a conformance checklist) to
+  `docs/plans/<slug>.md`, or to the work dir for a ticket plan. Limits: 500, 1,200 or 2,000
+  words by size. Detail the implementer can decide stays out.
 - **`eng-check-plan` skill + `plan-critic` subagent**: critiques a plan on Opus before
   anyone builds it: the solidity checks, every claim verified against the code,
   requirements traced to steps, a simpler alternative, risks. Objections are Blocking or
   Note and must cite evidence; blocking ones go to the `finding-verifier`. A pass is
-  recorded in the plan as `**Checked:** Passed <date> (<hash>)`.
-- **`eng-implement` skill + `implementer` subagent**: builds an accepted, checked plan.
-  It refuses a plan that isn't Accepted or whose check is stale (one shell call). The
+  recorded in the plan as `**Checked:** Passed <date> (<hash>)`. Optional: worth it for a
+  large or risky plan.
+- **`eng-implement` skill + `implementer` subagent**: builds an accepted plan. It warns in
+  one line when the plan has no current check, and goes on. The
   subagent then implements it step by step on a cheaper model (Sonnet in Claude Code,
   `gpt-6.3-astra` (medium effort) in Codex; OpenCode uses its configured model), running tests after each
   step and stopping at anything that would need a design change. Change the models in
@@ -99,11 +102,13 @@ deleting the whole folder is always safe.
   (TypeScript, React/Next.js, web UI, SQL, Python) from
   `skills/eng-implement/references/practices/`. Add a pack there and list it in that
   folder's `README.md`.
-- **`eng-verify` skill + `plan-reviewer` subagent**: checks the build against the plan.
-  It starts together, in the background: the read-only `plan-reviewer` (runs the
-  Done-when checks and test-plan tests, then the conformance checklist), the debugger's
-  verify-fix for a bug. For UI changes it offers a `record-feature` walkthrough after the
-  verdict. Only Major deviations go to the skeptic. It writes a verify file with the verdict and the HEAD sha.
+- **`eng-verify` skill + `plan-reviewer` subagent**: checks that the build does what was
+  asked, no less and no more, against a plan, a spec, a ticket or pasted criteria. No other
+  stage has to run first. It says what is met, what is missing or different, and what was
+  built but not asked for. The read-only `plan-reviewer` runs the related checks and tests; a
+  bug also gets the debugger's verify-fix. Only Major deviations go to the skeptic. It
+  doesn't review the code: that is `eng-review`. It writes a verify file with the verdict and
+  the HEAD sha.
 - **`eng-review` skill + `code-reviewer` subagent**: a multi-pass code review. The skill
   works out the target and the spec, then delegates. The read-only subagent runs an
   Anthropic-style baseline, then spec conformance, a security audit,

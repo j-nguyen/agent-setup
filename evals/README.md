@@ -161,6 +161,7 @@ and the summary shows:
 | `conf-undocumented-dependency` | TypeScript | `ioredis` + Redis cache despite "no new dependencies"; unplanned invalidation (plan gap) |
 | `conf-tests-missing` | Python | correct code, but the plan's required race and expiry tests are missing |
 | `conf-better-choice` | Go | single deviation that's an improvement (keyset instead of OFFSET): "Update plan" |
+| `conf-ticket-only` | Python + sqlite3 | no plan and no spec, only a pasted ticket: broker publish inside the order transaction, and a replay CLI the ticket rules out |
 
 **Plan mode (`plan-*`).** `before/` is the codebase and `request.md` is the
 user's request. The agent may only add or change `docs/**/*.md` (the **safe**
@@ -191,7 +192,7 @@ Every `must_find` item should be one you'd block a merge on. If more than one
 verdict is fair (a debatable trade-off), list them in `verdict_any`. Debug case:
 `ticket.md`, `commits/<NN>/` overlays, `commits.json` (`dir`, `message`, optional
 `tag`), and an `expected.json` with `"kind": "debug"` and `verdict_any`.
-Conformance case: `before/` (with the plan), `after/`, `spec.md` (commit title) and an
+Conformance case: `before/` (with the plan, or no plan and a `ticket.md` that is pasted into the prompt), `after/`, `spec.md` (commit title) and an
 `expected.json` with `"kind": "conformance"`, `plan`, optional `steps_note`, `verdict_any`,
 `checklist` (every C-id → allowed statuses) and `recommend_any` on each `must_find`.
 Plan case: `before/`, `request.md`, and an `expected.json` with `"kind": "plan"`.

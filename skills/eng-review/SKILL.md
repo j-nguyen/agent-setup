@@ -2,10 +2,10 @@
 name: eng-review
 description: >
   Use for every request to review code changes, before you read the diff: "review my
-  changes", "review PR #12", "is this ready to merge?" (with no plan; after a planned build,
-  use eng-verify), or a security, architecture or
+  changes", "review PR #12", "is this ready to merge?", or a security, architecture or
   performance review. Also scoped: "just check security", "quick review". Don't review
-  inline. Delegates a multi-pass review to the `code-reviewer` subagent.
+  inline. Delegates a multi-pass review to the `code-reviewer` subagent. To check only that a
+  build does what its plan, spec or ticket asks, use eng-verify.
 ---
 
 # Review changes
@@ -72,7 +72,7 @@ said to just run the review.
   review still runs the checks and reports a High bug or clear instruction-file
   violation. If the spec is parity with existing behaviour, add `bugs`.
 - **Already reviewed.** If the gather printed a `<key>-review.md` whose `**HEAD:**`
-  equals `head`, and `git status` is empty, eng-verify already ran this review. Show
+  equals `head`, and `git status` is empty, this commit was already reviewed. Show
   that file's lines and ask before running it again.
 - **Skip spec when verified.** If the gather printed a verify file whose
   `**HEAD:**` equals `head` and `**Tree clean:** yes`, and the gather's `git status` is

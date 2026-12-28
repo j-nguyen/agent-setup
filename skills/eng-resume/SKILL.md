@@ -6,7 +6,7 @@ description: >
   "what's next?", "another agent started this". Reads the stage files and git state, says what
   is done, stale and open, and recommends one next step. Changes nothing until you say yes; its
   only write is a Deviation log entry for a deviation you choose to keep. For
-  "is it ready to merge?" or "does this match the plan?", use eng-verify. To understand a ticket,
+  "does this match the plan?", use eng-verify; for "is it ready to merge?", eng-review. To understand a ticket,
   use eng-explain.
 ---
 
@@ -54,7 +54,7 @@ In one parallel batch, read only this key's files that exist. Say which are miss
 |---|---|
 | plan (`<work dir>/<plan>.md` or `docs/plans/<plan>.md`) | `**Status:**`, `**Checked:**`, the Implementation steps (number, title, named files, *Done when*), the Conformance checklist (each item's id and its `(…, step n)` tag), Open questions, the Deviation log |
 | `<work dir>/<key>-spec.md` | the `**Status:**`, `**Kind:**` and `**Verdict:**` lines and the Open questions only |
-| `<work dir>/<key>-verify.md` | all lines (it is a short index), including the `**Checklist:**` counts line (Missing count), the `**Checks:**` line (failed checks) and the `**Review:**` line |
+| `<work dir>/<key>-verify.md` | all lines (it is a short index), including the `**Checklist:**` counts line (Missing count), the `**Checks:**` line (failed checks) and the `Unplanned` lines |
 | `<work dir>/<key>-review.md` | all lines (it is a short index), including the `**Verdict:**` line (`Changes requested`, `Approve with suggestions`, ...) |
 | `<work dir>/<key>-handoff.md` | only whether it exists |
 
@@ -79,7 +79,7 @@ file (rules 11(d) and 11(e)); HEAD and `Tree clean` are the main signals.
 |---|---|---|
 | Plan check | Status is Accepted and the `**Checked:** Passed ... (<hash>)` line holds exactly the printed hash | not Accepted, no Checked line, or a different hash |
 | Verify file | its `**HEAD:**` equals HEAD, `**Tree clean:** yes`, the checked copy is not newer than it, and the gather's `git status --short` is empty | HEAD differs, the tree was dirty when it was written, the tree is dirty now, or the checked copy is newer |
-| Review file | its `**HEAD:**` equals HEAD and the gather's `git status --short` is empty | missing, HEAD differs, or the tree is dirty now (the verify file says `**Review:** not run` and no review file exists means missing) |
+| Review file | its `**HEAD:**` equals HEAD and the gather's `git status --short` is empty | missing, HEAD differs, or the tree is dirty now |
 | Handoff file | newer than the verify file | older than the verify file |
 
 A stale verify or review file is still worth reading, but say its result may be out of date.
@@ -108,8 +108,8 @@ Never call a step Done without a fresh verify. A step that names files you can't
   Deviation log does not already record.
 - Verify lines marked Partial or Deviated.
 - Failed checks on the verify file's Checks line.
-- A verify verdict that is not Conforms but has no deviation lines: "unplanned changes (see
-  eng-verify's report)".
+- Verify `Unplanned` lines that the Deviation log does not already record. A verdict that is
+  not Conforms with no deviation or `Unplanned` lines (an older file): "unplanned changes".
 - Open questions left in the plan.
 - A spec verdict that blocks work (Not reproduced, Not a bug, Already fixed).
 
@@ -130,10 +130,10 @@ Or: <one alternative, only if there is one>
 **Pick the Next action** with the first rule that matches:
 1. The key is unclear, or several plans match: ask which.
 2. The spec says Not reproduced, Not a bug or Already fixed: stop or close the ticket; confirm with the user.
-3. No plan: eng-spec if there is no spec file, or it is still Draft or has open questions (settle and accept it); else eng-plan.
+3. No plan, and nothing is built (no diff against the base, clean tree): settle a Draft spec or its open questions first; else eng-plan, or build it directly when it is small. No plan, but there are changes: skip rules 4-7 and 9; rules 8 and 10-14 apply without the step map and the Deviation log. "Keep" then needs no log entry: go on to the next rule.
 4. Plan is Draft, or has open questions: settle them and accept the plan with eng-plan.
-5. Plan is Accepted but the check is missing or stale: eng-check-plan.
-6. No diff against the base and a clean tree: eng-implement, all steps.
+5. A missing or stale plan check never blocks. Go on to the next rule.
+6. No diff against the base and a clean tree: eng-implement, all steps. When the check is missing or stale, the `Or:` is eng-check-plan first.
 7. A fresh verify file has `Not yet` checklist ids that map to steps (*not yet* steps): eng-implement for those steps, using the Deviation log and the step map. Or: eng-verify (in case the steps need no file change). A stale verify file never triggers this rule: it falls through to rule 8 (dirty tree) or rule 10 (clean tree), so eng-verify rewrites the list.
 8. The tree is dirty now (the gather's `git status --short` is not empty) and the build looks finished (a verify file exists, or every step with files is *likely started*): list the uncommitted paths (from that `git status --short`) and ask the user to commit them, then run eng-verify. Untracked files the user won't commit (such as personal `.agents/*.local.*` files) must be added to `.gitignore` or `.git/info/exclude` first. This applies whatever the verify file's `**HEAD:**` and `**Tree clean:**` lines say, including `Tree clean: no`. eng-verify and eng-review then only run on committed work, and a re-run on a dirty tree would write `Tree clean: no` and be stale again. You never commit.
 9. No verify file exists, and some steps are *untouched*: eng-implement for those steps, using the Deviation log and the step map.
@@ -142,9 +142,9 @@ Or: <one alternative, only if there is one>
     - (a) The verify file's Checklist line counts Missing items, it lists Fix-code deviations, or the review says `Changes requested`: eng-implement's fix round (a new implementer) for those items. If the verify file doesn't name the Missing items, the fix round covers every step with files (ignoring the *verified* label), and the brief tells the implementer to check each step's *Done when* first and leave passing steps alone. Or: eng-verify (in case every *Done when* already passes).
     - (b) Update-plan deviations that the Deviation log doesn't yet record: eng-verify (a re-run; accept its offer to apply the Suggested plan updates).
     - (c) Discuss deviations that the Deviation log doesn't record: first read each one's cited `file:line` and its checklist item, and show them to the user. Then ask whether to keep or change them. Keep: eng-resume appends the Deviation log entry (see "Record a kept deviation"), building its "what and why" from what you read. Change: eng-implement's fix round.
-    - (d) A non-Conforms verdict with no deviation lines (unplanned changes such as scope creep, which the verify file doesn't list): eng-verify (a re-run, to name the unplanned changes). When that report lists them, ask the user whether to keep or revert each. Keep: eng-resume appends one Deviation log entry per change (see "Record a kept deviation"). Revert: eng-implement's fix round. If the plan file is already newer than the verify file (changes were kept since it), recommend that one eng-verify re-run instead of asking again; if that re-run is still non-Conforms with no deviation lines, stop as (e) does.
+    - (d) `Unplanned` lines that the Deviation log doesn't record: show each one with its path, and ask the user whether to keep or revert it. Keep: eng-resume appends one Deviation log entry per change (see "Record a kept deviation"). Revert: eng-implement's fix round. When the verdict is not Conforms and the file has no deviation and no `Unplanned` lines (an older file), run eng-verify again to name them; if the plan file is already newer than the verify file and the re-run still names none, stop as (e) does.
     - (e) Otherwise (every deviation line is already in the Deviation log): when the plan file is newer than the verify file (entries were logged since that verify), eng-verify, which counts logged deviations as accepted. If not, stop: show the lines the verifier still reports, say it still flags them although they are logged (for example a failing *Done when*), and recommend nothing to run.
-12. Review is missing (`**Review:** not run` in the verify file and no review file) or stale (its `**HEAD:**` is not HEAD): eng-review. A dirty tree is not a reason here; rule 8 handles it.
+12. Review is missing (no review file) or stale (its `**HEAD:**` is not HEAD): eng-review. A dirty tree is not a reason here; rule 8 handles it.
 13. `-handoff.md` exists and is newer than the verify file: the drafts are ready. Offer to show them and the cleanup; on a yes, offer eng-pr-handoff to show the drafts and its cleanup.
 14. Fresh verify Conforms with `**Not yet:** none`, and a fresh review that doesn't say `Changes requested`: eng-pr-handoff. Optional findings (`Approve with suggestions`) don't block it; offer the fix round as the `Or:` alternative. When the verify file's Checks line counts failed checks, say so in the recommendation. They don't change the next action unless the verifier made them deviations (a failing *Done when* is a Major deviation and goes through rule 11). Nothing marks a failure as pre-existing.
 

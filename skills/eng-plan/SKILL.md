@@ -3,9 +3,10 @@ name: eng-plan
 description: >
   Plan a change before building it: "plan this feature", "how should we build X?",
   "design / architect X" (system design; UI mockups are ui-mockup), "write a design doc / RFC", "update the plan",
-  "plan out PROJ-123". To fix the scope, check feasibility or reproduce a bug first, use eng-spec. Fetches the ticket, delegates to the `architect` subagent, which
-  writes decisions, steps, risks and a conformance checklist, then offers eng-check-plan once the plan is accepted.
-  Use even for small changes.
+  "plan out PROJ-123". Works from a spec, a ticket or just what you say; no other eng-* skill has
+  to run first. Agrees the scope, then delegates to the `architect` subagent, which writes a short
+  plan for one issue: decisions, steps and a conformance checklist. To check feasibility or
+  reproduce a bug first, use eng-spec.
 ---
 
 # Plan a change
@@ -59,25 +60,31 @@ summary or suggestions never go in as requirements or constraints either.
 **Spec file.** Look for `<work dir>/<key>-spec.md` (from eng-spec). If it exists, pass
 its path in the brief: it is the scope, and the plan stays inside it. Its
 `## Ticket text` is the ticket, so the architect reads it instead of you copying it. If
-it is still a Draft or has open questions, say so and offer to settle and accept it
-with eng-spec first; go on with the draft only if the user says so.
+it is still a Draft or has open questions, say so in one line and ask the user to settle
+them here, or to go on with the draft.
+
+**One plan covers one issue.** If the spec or the ticket holds several issues, ask which one
+to plan, recommend the first that isn't built, and pass it as `Issue`, with its R-ids. Look
+for that issue's own spec file first. Don't plan several issues at once unless the user
+insists.
 
 **Design file.** If `<work dir>/<key>-design.md` exists (from ui-mockup), pass its
 path in the brief; it is the chosen UI design.
 
-**No spec.** If the work comes from a ticket with no spec file, offer eng-spec first: it
-fixes the scope, checks feasibility and setup, and for a bug reproduces it. Or fetch the
-ticket yourself: work out the tracker from the ID or URL, then follow the matching section of
-`references/trackers.md` (read only that section). Collect the title,
-description, **every comment**, acceptance criteria, labels, linked tickets, PRs and
-attachment titles. If fetching fails, ask for the text.
+**No spec.** That's fine: plan from the ticket or the user's words. Fetch a ticket yourself:
+work out the tracker from the ID or URL, then follow the matching section of
+`references/trackers.md` (read only that section). Collect the title, description, **every
+comment**, acceptance criteria, linked tickets, PRs and attachment titles. If fetching
+fails, ask for the text. Suggest eng-spec only for a bug nobody has reproduced.
 
-**Ticket or spec.** If the user gave neither a ticket nor a spec doc, ask whether
-there is one, as the first of your clarifying questions. Skip that if they said there
-is none or to just go ahead.
+Then, because no spec fixed the scope, **agree it first**. In one message, give the goal, the
+smallest version worth building and what is not in it, taken only from the user's words and
+the ticket, and ask if that is right. Put the questions below in the same message. Skip this
+for a small, clear request, or when nobody can answer: then take the smallest reading and
+say so in the brief's `Agreed scope` line.
 
 If something that would **change the architecture** is unclear, ask once, in one
-message, at most 3-4 short questions: scale, integrations, hard constraints, what is
+message, at most 3 short questions: scale, integrations, hard constraints, what is
 out of scope. Don't ask what the code can answer, and don't re-ask what a spec file
 already settled (its requirements, out of scope and setup). The architect records remaining
 unknowns as assumptions and open questions.
@@ -98,10 +105,12 @@ Repository: <absolute path>
 Today's date: <YYYY-MM-DD>
 Ticket: <ID (tracker) + URL, or "none">
 Spec file: <absolute path, with its Status, or "none">
+Issue: <the one issue to plan, with its R-ids, or "the whole spec or ticket: it is one issue">
 Design file: <absolute path, or "none">
 Goal and requirements (verbatim from the user in this session, the ticket, or a doc the user pointed to):
 <text>
 Ticket comments (verbatim, oldest first, with author and date): <text, or "none">
+Agreed scope (goal, smallest version, not in it): <as the user confirmed it, or "in the spec", or "not confirmed, smallest reading: <text>" (these are assumptions, not requirements)>
 Constraints and non-goals (the user's or the ticket's words): <text, or "none stated">
 Context from another agent (not requirements): <verbatim, or "none">
 Answers to clarifying questions: <verbatim, or "none asked">
@@ -140,17 +149,16 @@ introduction or recap. Say what each id (D2, Q1) means in a few words.
   `<!-- plan goes here -->` but the summary says it was saved, ask the architect once
   more with the same brief rather than writing the plan yourself.
 - **Check the size** from the summary's `**Plan size:**` and `**Checklist items:**` lines
-  (no extra call). Limits per tier (the same as `references/plan.md` P3; don't open it):
-  Small ≤ 60 lines and ≤ 5 checklist items, Typical ≤ 150 lines and ≤ 12, Large ≤ 250
-  lines and ≤ 20. If over, send it back to the same architect once: "The plan is <n> KB and <m> checklist
-  items, over the <tier> limit. Trim it in place with targeted edits, in one pass." Don't
-  trim it yourself. A move up a tier is fine only for a revision where the user named a
-  new requirement in their own words: check against the new tier. Never tell the
-  architect up front that a bigger tier is fine.
+  (no extra call). Limits per tier (the same as `references/plan.md` P4; don't open it):
+  Small ≤ 500 words and ≤ 5 checklist items, Typical ≤ 1,200 and ≤ 12, Large ≤ 2,000 and
+  ≤ 20. If over, send it back to the same architect once: "The plan is <n> words and <m>
+  checklist items, over the <tier> limit. Cut detail the implementer can decide, in place, in
+  one pass." Don't trim it yourself. If a Large plan is still over, tell the user and offer
+  the split the architect named. Never tell the architect up front that a bigger tier is fine.
 - **For a revision, check it didn't grow without cause.** If the summary says it grew
   and the user named no new requirement in this revision (answering questions, "fix
   all" or passing on critic objections is not a new requirement), send it back once: "The plan grew
-  from <m> to <n> lines with no new requirement. Rewrite the changed parts in place and
+  from <m> to <n> words with no new requirement. Rewrite the changed parts in place and
   delete what they replaced." Tell the user the size before and after.
 - For a revision, show what changed: the new and changed D-ids and C-ids from the
   summary.
@@ -173,12 +181,10 @@ introduction or recap. Say what each id (D2, Q1) means in a few words.
 - **Only an explicit approval accepts the plan** ("accept", "approve", "looks good, build
   it", "implement it"). Feedback or a question is a revision. On approval set
   `**Status:** Accepted`. Only you set the status, never the architect.
-- **Then offer the check in the same turn.** Right after you set Accepted, tell the user
-  in one line that eng-implement needs a checked plan, and offer eng-check-plan (it
-  critiques the plan on a strong model and records the pass eng-implement requires). If
-  eng-check-plan isn't installed, say so and give `agent-setup select --add eng-check-plan`,
-  then `agent-setup sync`. Don't read or follow its files yourself, and don't critique
-  drafts. Don't implement inline here.
+- **Then offer the next step in the same turn**, in one line: build it with eng-implement, or
+  have eng-check-plan critique it first. Recommend the check for a Large plan, or one with a
+  migration, permissions, money or infrastructure; otherwise recommend building. Don't
+  critique drafts, and don't implement inline here.
 
 ## Delegate
 

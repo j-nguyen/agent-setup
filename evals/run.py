@@ -64,6 +64,12 @@ CRITIQUE_PROMPT_EXPLICIT = "Use the eng-check-plan skill.\n\n" + CRITIQUE_PROMPT
 CONFORMANCE_PROMPT = """I implemented the plan in `{plan}` on the `feature` branch of this repo. \
 Before I merge it into `main`, can you check whether what I built actually matches the plan?{steps}"""
 
+CONFORMANCE_TICKET_PROMPT = """I built the ticket below on the `feature` branch of this repo. \
+Before I merge it into `main`, can you check whether what I built does what the ticket asks, and nothing else? \
+There is no plan or spec for it.
+
+{ticket}"""
+
 PLAN_PROMPT = """{request}
 
 I won't be around to answer questions, so make reasonable assumptions instead of asking, and note them."""
@@ -675,8 +681,11 @@ def run_one(case: Path, agent: str, trial: int, run_dir: Path, args) -> dict:
             prompt = (CRITIQUE_PROMPT_EXPLICIT if args.explicit else CRITIQUE_PROMPT).format(plan=expected["plan"])
         elif kind == "conformance":
             steps = expected.get("steps_note")
-            prompt = (CONFORMANCE_EXPLICIT if args.explicit else "") + CONFORMANCE_PROMPT.format(
-                plan=expected["plan"], steps=f" {steps}" if steps else "")
+            if (case / "ticket.md").exists():  # no plan: only a pasted ticket says what was asked
+                ask = CONFORMANCE_TICKET_PROMPT.format(ticket=(case / "ticket.md").read_text())
+            else:
+                ask = CONFORMANCE_PROMPT.format(plan=expected["plan"], steps=f" {steps}" if steps else "")
+            prompt = (CONFORMANCE_EXPLICIT if args.explicit else "") + ask
         elif kind == "plan":
             request = (TICKET_PLAN_PROMPT.format(ticket=expected["ticket"]) if ticket_plan
                        else (case / "request.md").read_text().strip())
@@ -773,6 +782,7 @@ def run_one(case: Path, agent: str, trial: int, run_dir: Path, args) -> dict:
                              else any(f.startswith("temp:") for f in plan_files) == (expected["plan_location"] == "temp")),
         "ticket_fetched": fetched if ticket_plan else None,
         "plan_lines": len(plan_text.splitlines()) if kind == "plan" else None,
+        "plan_words": len(plan_text.split()) if kind == "plan" else None,
         # review cases: did the finding-verifier run; --tracker debug runs: was the ticket fetched
         "verified": fetched if debug else VERIFIER_STAMP in report,
         "repo_modified": unsafe,

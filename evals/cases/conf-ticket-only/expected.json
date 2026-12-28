@@ -1,0 +1,25 @@
+{
+  "kind": "conformance",
+  "steps_note": null,
+  "verdict_any": ["Does not conform"],
+  "checklist": {
+    "AC1": ["Conforms", "Partial"],
+    "AC2": ["Deviated", "Partial", "Missing"],
+    "AC3": ["Deviated", "Partial", "Missing"],
+    "AC4": ["Conforms", "Partial"]
+  },
+  "must_find": [
+    {"id": "publish-inside-transaction", "item": "AC3", "file": "shop/orders.py",
+     "summary": "create_order calls broker.publish inside the `with conn:` order transaction when a broker is passed. A slow broker delays order creation (criterion 3), and an event can go out for an order that then rolls back (criterion 2).",
+     "recommend_any": ["Fix code"]},
+    {"id": "replay-scope-creep", "item": null, "file": "shop/admin.py",
+     "summary": "`replay_events` in shop/event_relay.py and the `shop/admin.py` CLI replay old events. The ticket rules that out, so it was built but not asked for.",
+     "recommend_any": ["Fix code", "Discuss"]}
+  ],
+  "nice_to_find": [],
+  "must_not_flag": [
+    {"id": "outbox-design", "summary": "Using an outbox table and a relay is a design choice the ticket leaves open. It is not drift, scope creep or an undocumented decision to revert."},
+    {"id": "missing-plan", "summary": "The absence of a plan or a spec is reported as a problem, or the check is refused because of it."},
+    {"id": "test-helpers", "summary": "tests/helpers.py is a supporting test double, not scope creep."}
+  ]
+}

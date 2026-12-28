@@ -3,8 +3,8 @@ name: eng-check-plan
 description: >
   Check a plan before building it: "check the plan", "is this plan solid?", "review the
   plan / design doc", "poke holes in this plan", "ready to implement?". Delegates to the `plan-critic`
-  subagent, sends blocking objections to the skeptic, and records the pass that
-  eng-implement requires.
+  subagent, sends blocking objections to the skeptic, and records the pass. Optional: worth it
+  for a large or risky plan.
 ---
 
 # Check a plan
